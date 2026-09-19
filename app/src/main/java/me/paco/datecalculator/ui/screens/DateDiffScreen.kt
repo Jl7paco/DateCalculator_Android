@@ -1,12 +1,17 @@
 package me.paco.datecalculator.ui.screens
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -51,6 +56,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -79,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.paco.datecalculator.R
@@ -99,6 +106,7 @@ import me.paco.datecalculator.ui.viewmodel.DateCalculatorUiState
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import me.paco.datecalculator.util.DateCalculatorUtils
 import me.paco.datecalculator.util.LunarCalendarUtils
+import me.paco.datecalculator.util.NotificationUtils
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
@@ -122,10 +130,10 @@ fun DateDiffScreen(
     var eventToDelete by remember { mutableStateOf<CustomEventItem?>(null) }
 
     var customEventName by remember { mutableStateOf("") }
+    var customEventIcon by remember { mutableStateOf("📌") }
     var customEventDate by remember { mutableStateOf(LocalDate.now().plusDays(30)) }
     var showCustomDatePicker by remember { mutableStateOf(false) }
 
-    // 记录当前选中的特定事件名称，用于闹铃与日历提醒标题的自动带入
     var currentTargetEventName by remember { mutableStateOf("") }
 
     // 0 = 阳历目标日期, 1 = 农历目标日期
@@ -138,6 +146,36 @@ fun DateDiffScreen(
     var targetIsLeapMonth by remember { mutableStateOf(false) }
 
     var showDiffResult by remember { mutableStateOf(false) }
+
+    // 计算真实的结束阳历日期
+    val effectiveEndDate: LocalDate = if (targetCalendarType == 0) {
+        uiState.endDate
+    } else {
+        LunarCalendarUtils.lunarToSolar(targetLunarYear, targetLunarMonth, targetLunarDay, targetIsLeapMonth)
+            ?: uiState.endDate
+    }
+
+    val reminderMessage = if (currentTargetEventName.isNotBlank()) {
+        "$currentTargetEventName ($effectiveEndDate)"
+    } else {
+        "倒计时提醒 ($effectiveEndDate)"
+    }
+
+    // Android 13+ 通知权限运行时询问请求 Launcher
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            NotificationUtils.showCountdownNotification(
+                context = context,
+                title = "🎉 倒计时提醒已设置",
+                message = reminderMessage
+            )
+            Toast.makeText(context, "已成功弹出本地通知提醒！", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "需要通知权限以发送应用倒计时弹出提醒", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // 基准日期切换时的 Pop Bounce 缩放与渐变高亮动效
     val cardScale = remember { Animatable(1.0f) }
@@ -154,10 +192,10 @@ fun DateDiffScreen(
         }
     }
 
-    // Bug 1 修复：结果展开后自动平滑下滑至结果卡片完全可见区域
+    // 结果展开后自动平滑下滑至结果卡片完全可见区域
     LaunchedEffect(showDiffResult, uiState.endDate) {
         if (showDiffResult) {
-            delay(220) // 等待 AnimatedVisibility 展开动画完成
+            delay(220)
             scrollState.animateScrollTo(scrollState.maxValue)
         }
     }
@@ -192,23 +230,7 @@ fun DateDiffScreen(
         )
     }
 
-    // 计算真实的结束阳历日期
-    val effectiveEndDate: LocalDate = if (targetCalendarType == 0) {
-        uiState.endDate
-    } else {
-        LunarCalendarUtils.lunarToSolar(targetLunarYear, targetLunarMonth, targetLunarDay, targetIsLeapMonth)
-            ?: uiState.endDate
-    }
-
-    // Bug 3 修复：过滤特殊字符，自动带入纯净自定义事件名称
-    val cleanName = currentTargetEventName.replace("📌", "").trim()
-    val reminderMessage = if (cleanName.isNotBlank()) {
-        "$cleanName ($effectiveEndDate)"
-    } else {
-        "倒计时提醒 ($effectiveEndDate)"
-    }
-
-    // Bug 2 修复：提醒方式选择弹窗，严格按需求显示：跳转系统闹铃 与 跳转系统日历
+    // 提醒方式选择弹窗 (支持 App 弹出通知提醒 + 运行时权限检查)
     if (showReminderDialog) {
         AlertDialog(
             onDismissRequest = { showReminderDialog = false },
@@ -217,22 +239,67 @@ fun DateDiffScreen(
             title = { Text("选择提醒方式", fontWeight = FontWeight.ExtraBold, color = NeumorphicTextPrimary) },
             text = {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("提醒名称: $reminderMessage", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NeumorphicAccent)
 
-                    // 选项 1: 跳转系统闹铃 (精确名字带入)
+                    // 选项 1: App 弹出通知提醒 (若未授权则触发主动询问)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(50.dp)
                             .neumorphicExtruded(shape = RoundedCornerShape(16.dp), elevation = 4.dp)
                             .background(NeumorphicBg, shape = RoundedCornerShape(16.dp))
                             .clip(RoundedCornerShape(16.dp))
                             .clickable {
                                 showReminderDialog = false
-                                // 复制纯净事件名称到剪贴板，双重保障名称带入
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val hasPermission = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    ) == PackageManager.PERMISSION_GRANTED
+
+                                    if (!hasPermission) {
+                                        // 首次/未授权时，自动询问是否授权通知权限
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        NotificationUtils.showCountdownNotification(
+                                            context = context,
+                                            title = "🎉 倒计时提醒已设置",
+                                            message = reminderMessage
+                                        )
+                                        Toast.makeText(context, "已成功发送系统通知提醒", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    NotificationUtils.showCountdownNotification(
+                                        context = context,
+                                        title = "🎉 倒计时提醒已设置",
+                                        message = reminderMessage
+                                    )
+                                    Toast.makeText(context, "已成功发送系统通知提醒", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(imageVector = Icons.Default.Notifications, contentDescription = null, tint = NeumorphicAccent)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("🔔 App 弹出通知提醒", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = NeumorphicTextPrimary)
+                        }
+                    }
+
+                    // 选项 2: 跳转系统闹铃
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .neumorphicExtruded(shape = RoundedCornerShape(16.dp), elevation = 4.dp)
+                            .background(NeumorphicBg, shape = RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                showReminderDialog = false
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("AlarmName", reminderMessage))
 
@@ -257,15 +324,15 @@ fun DateDiffScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(imageVector = Icons.Default.Alarm, contentDescription = null, tint = NeumorphicAccent)
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text("跳转系统闹铃", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = NeumorphicTextPrimary)
+                            Text("⏰ 跳转系统闹铃设置界面", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = NeumorphicTextPrimary)
                         }
                     }
 
-                    // 选项 2: 跳转系统日历 (精确名字带入)
+                    // 选项 3: 跳转系统日历
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
+                            .height(50.dp)
                             .neumorphicExtruded(shape = RoundedCornerShape(16.dp), elevation = 4.dp)
                             .background(NeumorphicBg, shape = RoundedCornerShape(16.dp))
                             .clip(RoundedCornerShape(16.dp))
@@ -295,7 +362,7 @@ fun DateDiffScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(imageVector = Icons.AutoMirrored.Filled.EventNote, contentDescription = null, tint = NeumorphicAccent)
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text("跳转系统日历", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = NeumorphicTextPrimary)
+                            Text("📅 跳转系统日历新建日程", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = NeumorphicTextPrimary)
                         }
                     }
                 }
@@ -343,7 +410,43 @@ fun DateDiffScreen(
             title = { Text(stringResource(R.string.label_custom_event_dialog_title), fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("选择分类图标:", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+
+                    // 可选 Emoji 图标阵列
+                    val icons = listOf("📌", "🎂", "💍", "❤️", "🚀", "✈️", "🎓", "🏠", "💰", "🎁", "⚽", "🎮")
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        icons.forEach { icon ->
+                            val isSelected = (customEventIcon == icon)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier
+                                                .neumorphicInset(shape = CircleShape)
+                                                .background(NeumorphicAccent.copy(alpha = 0.2f), shape = CircleShape)
+                                        } else {
+                                            Modifier
+                                                .neumorphicExtruded(shape = CircleShape)
+                                                .background(NeumorphicBg, shape = CircleShape)
+                                        }
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable { customEventIcon = icon },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(icon, fontSize = 18.sp)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text("请输入自定义事件名称并选择目标日期:", fontSize = 13.sp, color = NeumorphicTextPrimary)
+
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -379,10 +482,10 @@ fun DateDiffScreen(
             confirmButton = {
                 TextButton(onClick = {
                     if (customEventName.isNotBlank()) {
-                        val fullName = "📌 $customEventName"
-                        viewModel.addCustomEvent(fullName, customEventDate)
+                        val fullName = "$customEventIcon $customEventName"
+                        viewModel.addCustomEvent(fullName, customEventDate, customEventIcon)
                         viewModel.updateEndDate(customEventDate)
-                        currentTargetEventName = customEventName
+                        currentTargetEventName = fullName
                         targetCalendarType = 0
                         showDiffResult = true
                         customEventName = ""
@@ -423,7 +526,7 @@ fun DateDiffScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Feature 1.6: 基准日期命名重构
+        // 基准日期 Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -477,7 +580,7 @@ fun DateDiffScreen(
                     )
                     Column {
                         Text(
-                            text = "基准起始日期",
+                            text = "选择起始日期",
                             style = MaterialTheme.typography.labelMedium,
                             color = NeumorphicAccent,
                             fontWeight = FontWeight.Bold
@@ -513,7 +616,7 @@ fun DateDiffScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Feature 1.0 & 1.1 & 1.3 & 1.4: 倒计时快捷选项 + 自定义特定日期
+        // 自动响应不同国家/地区所对应的热门倒计时节日快捷项
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -543,6 +646,7 @@ fun DateDiffScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         val base = uiState.baseDate
+        // 根据切换的地区，自动替换为对应国家的热门倒计时节日
         val presetCountdowns = when (uiState.holidayRegion) {
             HolidayRegion.CHINA -> listOf(
                 stringResource(R.string.preset_national_day) to calculateNextSolarDate(base, 10, 1),
@@ -553,15 +657,6 @@ fun DateDiffScreen(
                 stringResource(R.string.preset_gaokao) to calculateNextSolarDate(base, 6, 7),
                 "📚 中考" to calculateNextSolarDate(base, 6, 21)
             )
-            HolidayRegion.HONG_KONG -> listOf(
-                "🎆 元旦" to calculateNextSolarDate(base, 1, 1),
-                "🧧 农历新年" to calculateNextLunarDate(base, 1, 1),
-                "🎏 端午节" to calculateNextLunarDate(base, 5, 5),
-                "🇭🇰 特区成立纪念日" to calculateNextSolarDate(base, 7, 1),
-                "🥮 中秋节" to calculateNextLunarDate(base, 8, 15),
-                "🇨🇳 国庆节" to calculateNextSolarDate(base, 10, 1),
-                "🎄 圣诞节" to calculateNextSolarDate(base, 12, 25)
-            )
             HolidayRegion.TAIWAN -> listOf(
                 "🎆 元旦" to calculateNextSolarDate(base, 1, 1),
                 "🧧 春节" to calculateNextLunarDate(base, 1, 1),
@@ -571,6 +666,59 @@ fun DateDiffScreen(
                 "🎏 端午节" to calculateNextLunarDate(base, 5, 5),
                 "🥮 中秋节" to calculateNextLunarDate(base, 8, 15),
                 "🇹🇼 国庆日" to calculateNextSolarDate(base, 10, 10)
+            )
+            HolidayRegion.HONG_KONG -> listOf(
+                "🎆 元旦" to calculateNextSolarDate(base, 1, 1),
+                "🧧 农历新年" to calculateNextLunarDate(base, 1, 1),
+                "🎏 端午节" to calculateNextLunarDate(base, 5, 5),
+                "🇭🇰 特区成立纪念日" to calculateNextSolarDate(base, 7, 1),
+                "🥮 中秋节" to calculateNextLunarDate(base, 8, 15),
+                "🇨🇳 国庆节" to calculateNextSolarDate(base, 10, 1),
+                "🎄 圣诞节" to calculateNextSolarDate(base, 12, 25)
+            )
+            HolidayRegion.MACAO -> listOf(
+                "🎆 元旦" to calculateNextSolarDate(base, 1, 1),
+                "🧧 农历新年" to calculateNextLunarDate(base, 1, 1),
+                "🎏 端午节" to calculateNextLunarDate(base, 5, 5),
+                "🥮 中秋节" to calculateNextLunarDate(base, 8, 15),
+                "🇨🇳 国庆节" to calculateNextSolarDate(base, 10, 1),
+                "🇲🇴 特区成立纪念日" to calculateNextSolarDate(base, 12, 20),
+                "🎄 圣诞节" to calculateNextSolarDate(base, 12, 25)
+            )
+            HolidayRegion.JAPAN -> listOf(
+                "🎆 元日" to calculateNextSolarDate(base, 1, 1),
+                "🌸 成人の日" to calculateNextSolarDate(base, 1, 13),
+                "🌸 建国記念の日" to calculateNextSolarDate(base, 2, 11),
+                "🌸 天皇誕生日" to calculateNextSolarDate(base, 2, 23),
+                "🎏 憲法記念日" to calculateNextSolarDate(base, 5, 3),
+                "🎏 こどもの日" to calculateNextSolarDate(base, 5, 5),
+                "🍁 敬老の日" to calculateNextSolarDate(base, 9, 15),
+                "🍂 勤労感謝の日" to calculateNextSolarDate(base, 11, 23)
+            )
+            HolidayRegion.SOUTH_KOREA -> listOf(
+                "🎆 신정 (元旦)" to calculateNextSolarDate(base, 1, 1),
+                "🧧 설날 (春节)" to calculateNextLunarDate(base, 1, 1),
+                "🇰🇷 삼일절 (三一节)" to calculateNextSolarDate(base, 3, 1),
+                "🧸 어린이날 (儿童节)" to calculateNextSolarDate(base, 5, 5),
+                "🌾 현충일 (显忠日)" to calculateNextSolarDate(base, 6, 6),
+                "🇰🇷 광복절 (光复节)" to calculateNextSolarDate(base, 8, 15),
+                "🥮 추석 (中秋/秋夕)" to calculateNextLunarDate(base, 8, 15),
+                "🇰🇷 개천절 (开天节)" to calculateNextSolarDate(base, 10, 3)
+            )
+            HolidayRegion.UNITED_STATES -> listOf(
+                "🎆 New Year's Day" to calculateNextSolarDate(base, 1, 1),
+                "🕊️ MLK Day" to calculateNextSolarDate(base, 1, 20),
+                "🇺🇸 Independence Day" to calculateNextSolarDate(base, 7, 4),
+                "🛠️ Labor Day" to calculateNextSolarDate(base, 9, 1),
+                "🎃 Thanksgiving" to calculateNextSolarDate(base, 11, 26),
+                "🎄 Christmas" to calculateNextSolarDate(base, 12, 25)
+            )
+            HolidayRegion.THAILAND -> listOf(
+                "🎆 วันขึ้นปีใหม่ (元旦)" to calculateNextSolarDate(base, 1, 1),
+                "💦 วันสงกรานต์ (泼水节)" to calculateNextSolarDate(base, 4, 13),
+                "👑 วันเฉลิมพระชนมพรรษา" to calculateNextSolarDate(base, 7, 28),
+                "👑 วันแม่แห่งชาติ (母亲节)" to calculateNextSolarDate(base, 8, 12),
+                "👑 วันพ่อแห่งชาติ (父亲节)" to calculateNextSolarDate(base, 12, 5)
             )
             else -> listOf(
                 stringResource(R.string.preset_new_year) to calculateNextSolarDate(base, 1, 1),
@@ -583,7 +731,7 @@ fun DateDiffScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // 系统内置节假日快捷项
+            // 系统内置按当前国家/地区自动转换的节假日快捷项
             presetCountdowns.forEach { (label, targetDate) ->
                 val isSelected = (targetCalendarType == 0 && uiState.endDate == targetDate)
                 NeumorphicChip(
@@ -599,9 +747,10 @@ fun DateDiffScreen(
                 )
             }
 
-            // 用户自定义特定日期 Chip (支持长按或点击右侧小关闭按键删除)
+            // 用户自定义特定日期 Chip (支持自选 Emoji 图标与周期推算)
             uiState.customEvents.forEach { customEvent ->
-                val isSelected = (targetCalendarType == 0 && uiState.endDate == customEvent.targetDate)
+                val effectiveTargetDate = customEvent.getNextUpcomingDate(uiState.baseDate)
+                val isSelected = (targetCalendarType == 0 && uiState.endDate == effectiveTargetDate)
                 val interactionSource = remember { MutableInteractionSource() }
                 val isPressed by interactionSource.collectIsPressedAsState()
                 val scale by animateFloatAsState(
@@ -634,7 +783,7 @@ fun DateDiffScreen(
                             indication = null,
                             onClick = {
                                 targetCalendarType = 0
-                                viewModel.updateEndDate(customEvent.targetDate)
+                                viewModel.updateEndDate(effectiveTargetDate)
                                 currentTargetEventName = customEvent.name
                                 showDiffResult = true
                             },
@@ -668,7 +817,6 @@ fun DateDiffScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Feature 1.8: 命名重构
         Text(stringResource(R.string.label_custom_target_date), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -746,7 +894,7 @@ fun DateDiffScreen(
                             }
                         }
 
-                        // 2. 农历月份选择 (100% 垂直等高对齐)
+                        // 2. 农历月份选择
                         var monthExpanded by remember { mutableStateOf(false) }
                         Box(modifier = Modifier.weight(1f)) {
                             Box(
@@ -805,7 +953,7 @@ fun DateDiffScreen(
                             }
                         }
 
-                        // 3. 农历日期选择 (100% 垂直等高对齐)
+                        // 3. 农历日期选择
                         var dayExpanded by remember { mutableStateOf(false) }
                         Box(modifier = Modifier.weight(1f)) {
                             Box(
@@ -891,7 +1039,6 @@ fun DateDiffScreen(
             }
         }
 
-        // Bug 2 修复：目标快捷按钮点击后直接自动计算并输出结果
         if (targetCalendarType == 0) {
             Spacer(modifier = Modifier.height(6.dp))
             QuickDateChips(
@@ -988,7 +1135,7 @@ fun DateDiffScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Feature 1.7: 倒计时设置提醒闹钟/日历功能按键 (自动带入事件专属名称)
+                    // 倒计时设置提醒按键
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

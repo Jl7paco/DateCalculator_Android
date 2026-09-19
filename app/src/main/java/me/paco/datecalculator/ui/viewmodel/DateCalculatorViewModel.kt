@@ -1,5 +1,6 @@
 package me.paco.datecalculator.ui.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import me.paco.datecalculator.data.CalculationType
 import me.paco.datecalculator.data.DateMode
@@ -7,16 +8,53 @@ import me.paco.datecalculator.data.HistoryItem
 import me.paco.datecalculator.data.HolidayRegion
 import me.paco.datecalculator.data.WeekendRule
 import me.paco.datecalculator.util.DateCalculatorUtils
+import me.paco.datecalculator.util.LocationUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
 
+enum class EventRepeatMode(val label: String) {
+    NONE("不重复"),
+    WEEKLY("每周"),
+    MONTHLY("每月"),
+    YEARLY("每年")
+}
+
 data class CustomEventItem(
     val id: Long = System.nanoTime(),
+    val iconEmoji: String = "📌",
     val name: String,
-    val targetDate: LocalDate
-)
+    val targetDate: LocalDate,
+    val repeatMode: EventRepeatMode = EventRepeatMode.NONE
+) {
+    fun getNextUpcomingDate(baseDate: LocalDate = LocalDate.now()): LocalDate {
+        if (repeatMode == EventRepeatMode.NONE || !targetDate.isBefore(baseDate)) {
+            return targetDate
+        }
+
+        var upcoming = targetDate
+        when (repeatMode) {
+            EventRepeatMode.WEEKLY -> {
+                while (upcoming.isBefore(baseDate)) {
+                    upcoming = upcoming.plusWeeks(1)
+                }
+            }
+            EventRepeatMode.MONTHLY -> {
+                while (upcoming.isBefore(baseDate)) {
+                    upcoming = upcoming.plusMonths(1)
+                }
+            }
+            EventRepeatMode.YEARLY -> {
+                while (upcoming.isBefore(baseDate)) {
+                    upcoming = upcoming.plusYears(1)
+                }
+            }
+            EventRepeatMode.NONE -> {}
+        }
+        return upcoming
+    }
+}
 
 data class DateCalculatorUiState(
     val baseDate: LocalDate = LocalDate.now(),
@@ -28,6 +66,7 @@ data class DateCalculatorUiState(
     val isCurrentWeekBigWeek: Boolean = true,
     val enableChineseHolidays: Boolean = true,
     val holidayRegion: HolidayRegion = HolidayRegion.CHINA,
+    val isGpsAutoDetectEnabled: Boolean = false, // GPS 自动识别开关 (默认关闭)
     val showResult: Boolean = false,
     val historyList: List<HistoryItem> = emptyList(),
     val customEvents: List<CustomEventItem> = emptyList(),
@@ -76,10 +115,18 @@ class DateCalculatorViewModel : ViewModel() {
 
         _uiState.value = _uiState.value.copy(
             holidayRegion = region,
-            enableChineseHolidays = (region != HolidayRegion.NONE),
+            enableChineseHolidays = true,
             weekendRule = rule,
             showResult = false
         )
+    }
+
+    fun updateGpsAutoDetect(enabled: Boolean, context: Context? = null) {
+        _uiState.value = _uiState.value.copy(isGpsAutoDetectEnabled = enabled)
+        if (enabled && context != null) {
+            val detected = LocationUtils.detectCurrentRegion(context)
+            updateHolidayRegion(detected)
+        }
     }
 
     fun setToday() {
@@ -96,8 +143,19 @@ class DateCalculatorViewModel : ViewModel() {
         }
     }
 
-    fun addCustomEvent(name: String, targetDate: LocalDate) {
-        val newEvent = CustomEventItem(name = name, targetDate = targetDate)
+    fun addCustomEvent(
+        name: String,
+        targetDate: LocalDate,
+        iconEmoji: String = "📌",
+        repeatMode: EventRepeatMode = EventRepeatMode.NONE
+    ) {
+        val fullName = if (name.startsWith(iconEmoji)) name else "$iconEmoji $name"
+        val newEvent = CustomEventItem(
+            name = fullName,
+            targetDate = targetDate,
+            iconEmoji = iconEmoji,
+            repeatMode = repeatMode
+        )
         val updatedEvents = _uiState.value.customEvents + newEvent
         _uiState.value = _uiState.value.copy(customEvents = updatedEvents)
     }
