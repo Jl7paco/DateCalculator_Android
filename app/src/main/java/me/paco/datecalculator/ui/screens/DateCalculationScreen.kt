@@ -3,7 +3,11 @@ package me.paco.datecalculator.ui.screens
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -13,6 +17,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +46,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,13 +57,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -83,6 +93,64 @@ import me.paco.datecalculator.ui.viewmodel.CalcSubMode
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorUiState
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import me.paco.datecalculator.util.DateCalculatorUtils
+
+/**
+ * 未点击时不显示高光条带，点击聚焦时全选高亮整个 15，打字输入后替代高光并变为深色正常文字
+ */
+@Composable
+fun InsertDaysTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "15"
+) {
+    val isDefault = (value.isEmpty() || value == placeholder)
+    val displayValue = if (value.isEmpty()) placeholder else value
+
+    var isFocused by remember { mutableStateOf(false) }
+
+    var textFieldValueState by remember(displayValue, isFocused) {
+        mutableStateOf(
+            TextFieldValue(
+                text = displayValue,
+                selection = if (isFocused && isDefault) TextRange(0, displayValue.length) else TextRange(displayValue.length)
+            )
+        )
+    }
+
+    val isDark = isSystemInDarkTheme()
+    val textColor = if (isDefault) {
+        if (isDark) Color(0xFF808D9E) else Color(0xFF94A3B8)
+    } else {
+        NeumorphicTextPrimary
+    }
+
+    BasicTextField(
+        value = textFieldValueState,
+        onValueChange = { newTFV ->
+            val newText = newTFV.text
+            if (newText.isEmpty() || newText.all { it.isDigit() }) {
+                val nextSelection = if (newText != placeholder && isDefault) {
+                    TextRange(newText.length)
+                } else {
+                    newTFV.selection
+                }
+                textFieldValueState = newTFV.copy(selection = nextSelection)
+                onValueChange(newText)
+            }
+        },
+        singleLine = true,
+        textStyle = TextStyle(
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = textColor
+        ),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier.onFocusChanged { focusState ->
+            isFocused = focusState.isFocused
+        }
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -215,8 +283,7 @@ fun DateCalculationScreen(
                 .fillMaxWidth()
                 .graphicsLayer {
                     scaleX = cardScale.value
-                    scaleY = cardScale.value
-                    alpha = cardAlpha.value
+                    scaleY = cardAlpha.value
                 }
                 .clickable { showDatePicker = true },
             shape = RoundedCornerShape(16.dp),
@@ -307,7 +374,7 @@ fun DateCalculationScreen(
                         elevation = if (isMultiStageDisabled) 1.dp else if (uiState.isMultiStageExtensionEnabled) 2.dp else 4.dp
                     )
                     .background(
-                        if (isMultiStageDisabled) NeumorphicBg.copy(alpha = 0.6f)
+                        if (isMultiStageDisabled) NeumorphicBg.copy(alpha = 0.5f)
                         else if (uiState.isMultiStageExtensionEnabled) NeumorphicAccent
                         else NeumorphicBg,
                         shape = CircleShape
@@ -315,7 +382,7 @@ fun DateCalculationScreen(
                     .clip(CircleShape)
                     .clickable {
                         if (isMultiStageDisabled) {
-                            Toast.makeText(context, "区间拆算模式下不支持开启多段排期", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "区间拆算模式下多段模式不可操作", Toast.LENGTH_SHORT).show()
                         } else {
                             viewModel.toggleMultiStageExtension(!uiState.isMultiStageExtensionEnabled)
                         }
@@ -372,6 +439,7 @@ fun DateCalculationScreen(
                     .fillMaxWidth()
                     .neumorphicExtruded(shape = RoundedCornerShape(20.dp), elevation = 5.dp)
                     .background(NeumorphicBg, shape = RoundedCornerShape(20.dp))
+                    .border(1.5.dp, NeumorphicAccent.copy(alpha = 0.35f), shape = RoundedCornerShape(20.dp))
                     .clip(RoundedCornerShape(20.dp))
                     .padding(14.dp)
             ) {
@@ -421,22 +489,55 @@ fun DateCalculationScreen(
             }
         }
 
-        // 3. 模式 C: 高级多段计算模式（像科学计算器展开）
+        // 3. 模式 C: 高级多段计算模式（使用 Surface 配合 padding 弥散缓冲区，阴影呈现绝对 22.dp 弧形圆角，绝不变成方形）
+        val multiStageAlpha by animateFloatAsState(
+            targetValue = if (uiState.isMultiStageExtensionEnabled) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = if (uiState.isMultiStageExtensionEnabled) 160 else 120,
+                easing = if (uiState.isMultiStageExtensionEnabled) FastOutSlowInEasing else FastOutLinearInEasing
+            ),
+            label = "MultiStageAlphaGpuAnim"
+        )
+
+        val cardShape22 = RoundedCornerShape(22.dp)
+
         AnimatedVisibility(
             visible = uiState.isMultiStageExtensionEnabled,
-            enter = fadeIn(animationSpec = tween(150)) + expandVertically(animationSpec = tween(150)),
-            exit = fadeOut(animationSpec = tween(150)) + shrinkVertically(animationSpec = tween(150))
+            enter = fadeIn(animationSpec = tween(durationMillis = 140, easing = LinearOutSlowInEasing)) +
+                    expandVertically(
+                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Top
+                    ),
+            exit = fadeOut(animationSpec = tween(durationMillis = 100, easing = FastOutLinearInEasing)) +
+                   shrinkVertically(
+                       animationSpec = tween(durationMillis = 120, easing = FastOutLinearInEasing),
+                       shrinkTowards = Alignment.Top
+                   )
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = multiStageAlpha
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+            ) {
+                // 外层全标准圆角 22.dp 新拟物 Surface 卡片，带 4.dp 弥散缓冲区，阴影完全圆润柔软
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .neumorphicExtruded(shape = RoundedCornerShape(20.dp), elevation = 5.dp)
-                        .background(NeumorphicBg, shape = RoundedCornerShape(20.dp))
-                        .clip(RoundedCornerShape(20.dp))
-                        .padding(16.dp)
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .neumorphicExtruded(shape = cardShape22, elevation = 5.dp)
+                        .background(NeumorphicBg, shape = cardShape22)
+                        .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = cardShape22),
+                    shape = cardShape22,
+                    color = Color.Transparent
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
                         Text(
                             text = "多段模式",
                             fontWeight = FontWeight.ExtraBold,
@@ -446,19 +547,21 @@ fun DateCalculationScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // 生活化温馨提示语
+                        // 生活化温馨提示语 (标准 Neumorphic Inset 凹陷输入框)
+                        val sunkenShape12 = RoundedCornerShape(12.dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(42.dp)
-                                .neumorphicInset(shape = RoundedCornerShape(10.dp))
-                                .border(1.5.dp, NeumorphicAccent.copy(alpha = 0.4f), shape = RoundedCornerShape(10.dp))
-                                .background(NeumorphicSunkenBg, shape = RoundedCornerShape(10.dp))
+                                .neumorphicInset(shape = sunkenShape12, elevation = 3.dp)
+                                .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = sunkenShape12)
+                                .background(NeumorphicSunkenBg, shape = sunkenShape12)
+                                .clip(sunkenShape12)
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             if (uiState.multiStagePlanTitle.isEmpty()) {
-                                Text("给这段安排起个名字 (如: 毕业旅行 / 装修进度 / 减脂计划)", fontSize = 12.sp, color = NeumorphicTextPrimary.copy(alpha = 0.5f))
+                                Text("给这段安排起个名字 (如: 毕业旅行 / 装修进度 / 减脂计划)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
                             }
                             BasicTextField(
                                 value = uiState.multiStagePlanTitle,
@@ -478,19 +581,21 @@ fun DateCalculationScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // 各阶段配置项列表
+                        // 各阶段配置项列表 (标准 16.dp 圆角新拟物 3D 卡片)
                         uiState.stages.forEachIndexed { index, stage ->
                             val numZh = when (index + 1) {
                                 1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; else -> "${index + 1}"
                             }
                             val defaultRemark = "第${numZh}段时间"
+                            val stageShape16 = RoundedCornerShape(16.dp)
 
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .neumorphicInset(shape = RoundedCornerShape(14.dp), elevation = 3.dp)
-                                    .border(1.5.dp, NeumorphicAccent.copy(alpha = 0.35f), shape = RoundedCornerShape(14.dp))
-                                    .background(NeumorphicBg, shape = RoundedCornerShape(14.dp))
+                                    .neumorphicInset(shape = stageShape16, elevation = 3.dp)
+                                    .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = stageShape16)
+                                    .background(NeumorphicBg, shape = stageShape16)
+                                    .clip(stageShape16)
                                     .padding(12.dp)
                             ) {
                                 Row(
@@ -520,16 +625,17 @@ fun DateCalculationScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     // 1. 运算符按钮：仅显示 "+" 或 "-"
+                                    val opBtnShape = RoundedCornerShape(10.dp)
                                     Box(
                                         modifier = Modifier
                                             .width(52.dp)
                                             .height(42.dp)
-                                            .neumorphicExtruded(shape = RoundedCornerShape(10.dp), elevation = 3.dp)
+                                            .neumorphicExtruded(shape = opBtnShape, elevation = 3.dp)
                                             .background(
                                                 if (stage.type == CalculationType.ADD) NeumorphicAccent else Color(0xFFEF4444),
-                                                shape = RoundedCornerShape(10.dp)
+                                                shape = opBtnShape
                                             )
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(opBtnShape)
                                             .clickable {
                                                 val nextType = if (stage.type == CalculationType.ADD) CalculationType.SUBTRACT else CalculationType.ADD
                                                 viewModel.updateStageType(stage.id, nextType)
@@ -546,26 +652,24 @@ fun DateCalculationScreen(
 
                                     Spacer(modifier = Modifier.width(8.dp))
 
-                                    // 2. 明显突出的天数数字输入框
+                                    // 2. 明显突出的天数数字输入框 (点击聚焦全选 15，打字自动替代)
+                                    val inputShape10 = RoundedCornerShape(10.dp)
                                     Box(
                                         modifier = Modifier
                                             .width(100.dp)
                                             .height(42.dp)
-                                            .neumorphicInset(shape = RoundedCornerShape(10.dp))
-                                            .border(1.5.dp, NeumorphicAccent.copy(alpha = 0.4f), shape = RoundedCornerShape(10.dp))
-                                            .background(NeumorphicSunkenBg, shape = RoundedCornerShape(10.dp))
+                                            .neumorphicInset(shape = inputShape10)
+                                            .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = inputShape10)
+                                            .background(NeumorphicSunkenBg, shape = inputShape10)
+                                            .clip(inputShape10)
                                             .padding(horizontal = 10.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        BasicTextField(
-                                            value = stage.days.toString(),
-                                            onValueChange = {
-                                                val parsed = it.toLongOrNull() ?: 0L
-                                                viewModel.updateStageDays(stage.id, parsed)
+                                        InsertDaysTextField(
+                                            value = stage.daysInput,
+                                            onValueChange = { newValue ->
+                                                viewModel.updateStageDaysInput(stage.id, newValue)
                                             },
-                                            singleLine = true,
-                                            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = NeumorphicTextPrimary),
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                     }
@@ -576,19 +680,21 @@ fun DateCalculationScreen(
 
                                 Spacer(modifier = Modifier.height(8.dp))
 
-                                // 3. 明显突出的阶段备注输入框
+                                // 3. 阶段备注输入框
+                                val remarkShape10 = RoundedCornerShape(10.dp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(40.dp)
-                                        .neumorphicInset(shape = RoundedCornerShape(10.dp))
-                                        .border(1.5.dp, NeumorphicAccent.copy(alpha = 0.4f), shape = RoundedCornerShape(10.dp))
-                                        .background(NeumorphicSunkenBg, shape = RoundedCornerShape(10.dp))
+                                        .neumorphicInset(shape = remarkShape10)
+                                        .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = remarkShape10)
+                                        .background(NeumorphicSunkenBg, shape = remarkShape10)
+                                        .clip(remarkShape10)
                                         .padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     if (stage.remark.isEmpty()) {
-                                        Text("记下这段时间要安排的事 (如: 方案准备 / 旅程第一站)", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.5f))
+                                        Text("记下这段时间要安排的事 (如: 方案准备 / 旅程第一站)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
                                     }
                                     BasicTextField(
                                         value = stage.remark,
@@ -605,7 +711,7 @@ fun DateCalculationScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // 添加下一段时间按钮 与纯粹 "=" 按键
+                        // 添加下一段时间按钮 与 “保存到记录” 胶囊按键
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -625,7 +731,7 @@ fun DateCalculationScreen(
 
                             Box(
                                 modifier = Modifier
-                                    .weight(0.8f)
+                                    .weight(1f)
                                     .height(44.dp)
                                     .neumorphicExtruded(shape = CircleShape, elevation = 4.dp)
                                     .background(NeumorphicAccent, shape = CircleShape)
@@ -633,7 +739,7 @@ fun DateCalculationScreen(
                                     .clickable { viewModel.performCalculation() },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("=", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                Text("保存到记录", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                             }
                         }
                     }

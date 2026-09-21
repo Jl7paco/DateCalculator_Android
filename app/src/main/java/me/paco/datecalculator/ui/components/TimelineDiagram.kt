@@ -1,6 +1,7 @@
 package me.paco.datecalculator.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -47,7 +49,9 @@ fun TimelineDiagram(
     segments: List<StageSegmentResult>,
     modeLabel: String,
     regionLabel: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showOuterCard: Boolean = true,
+    showExportButton: Boolean = true
 ) {
     val context = LocalContext.current
 
@@ -65,15 +69,12 @@ fun TimelineDiagram(
     val grandTotalCalendarDays = allChronologicalBlocks.sumOf { it.daysCount }.coerceAtLeast(1L)
 
     val hasFuturePrediction = finalDate.year >= 2027
+    val isSubtractMode = segments.firstOrNull()?.type == CalculationType.SUBTRACT
+    val milestoneTitle = if (isSubtractMode) "最初开始日期" else "最终完成日期"
+    val milestoneIcon = if (isSubtractMode) "⏳" else "🏁"
+    val milestoneAccentColor = if (isSubtractMode) Color(0xFFEF4444) else Color(0xFF10B981)
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .neumorphicExtruded(shape = RoundedCornerShape(20.dp), elevation = 5.dp)
-            .background(NeumorphicBg, shape = RoundedCornerShape(20.dp))
-            .clip(RoundedCornerShape(20.dp))
-            .padding(16.dp)
-    ) {
+    val diagramContent = @Composable {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -87,36 +88,38 @@ fun TimelineDiagram(
                 }
 
                 // 📊 导出 CSV 表格按键
-                Box(
-                    modifier = Modifier
-                        .height(32.dp)
-                        .neumorphicExtruded(shape = CircleShape, elevation = 3.dp)
-                        .background(NeumorphicBg, shape = CircleShape)
-                        .clip(CircleShape)
-                        .clickable {
-                            CsvExporter.exportStagesToCsv(
-                                context = context,
-                                baseDate = baseDate,
-                                finalDate = finalDate,
-                                segments = segments,
-                                modeLabel = modeLabel,
-                                regionLabel = regionLabel
-                            )
+                if (showExportButton) {
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .neumorphicExtruded(shape = CircleShape, elevation = 3.dp)
+                            .background(NeumorphicBg, shape = CircleShape)
+                            .clip(CircleShape)
+                            .clickable {
+                                CsvExporter.exportStagesToCsv(
+                                    context = context,
+                                    baseDate = baseDate,
+                                    finalDate = finalDate,
+                                    segments = segments,
+                                    modeLabel = modeLabel,
+                                    regionLabel = regionLabel
+                                )
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(imageVector = Icons.Default.FileDownload, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("导出 CSV", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                         }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.FileDownload, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("导出 CSV", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 1. 统一标注汇总行 (按对应颜色与文字统一说明)
+            // 1. 统一标注汇总行
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -149,7 +152,7 @@ fun TimelineDiagram(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 2. 总时间轴：按实际时间先后顺序与真实比例交替显示 (----工作日----  休息日----工作日---休息日)
+            // 2. 总时间轴：按实际时间先后顺序与真实比例交替显示
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -159,7 +162,7 @@ fun TimelineDiagram(
             ) {
                 allChronologicalBlocks.forEach { block ->
                     val blockColor = when (block.type) {
-                        TimelineBlockType.WORKDAY -> NeumorphicAccent
+                        TimelineBlockType.WORKDAY -> if (isSubtractMode) Color(0xFFEF4444) else NeumorphicAccent
                         TimelineBlockType.WEEKEND_REST -> Color(0xFFF59E0B)
                         TimelineBlockType.STATUTORY_HOLIDAY -> Color(0xFFEF4444)
                     }
@@ -345,7 +348,7 @@ fun TimelineDiagram(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 终点标记里程碑 (改名为: 最终完成日期)
+            // 终点/起点标记里程碑 (减法显示“最初开始日期”，加法显示“最终完成日期”)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -354,10 +357,10 @@ fun TimelineDiagram(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF10B981)),
+                        .background(milestoneAccentColor),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("🏁", fontSize = 14.sp)
+                    Text(milestoneIcon, fontSize = 14.sp)
                 }
 
                 Spacer(modifier = Modifier.width(10.dp))
@@ -371,10 +374,32 @@ fun TimelineDiagram(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("最终完成日期", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicTextPrimary)
-                    Text("$finalDate", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Color(0xFF10B981))
+                    Text(milestoneTitle, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicTextPrimary)
+                    Text("$finalDate", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = milestoneAccentColor)
                 }
             }
+        }
+    }
+
+    if (showOuterCard) {
+        val cardShape22 = RoundedCornerShape(22.dp)
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+                .neumorphicExtruded(shape = cardShape22, elevation = 5.dp)
+                .background(NeumorphicBg, shape = cardShape22)
+                .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = cardShape22),
+            shape = cardShape22,
+            color = Color.Transparent
+        ) {
+            Box(modifier = Modifier.padding(16.dp)) {
+                diagramContent()
+            }
+        }
+    } else {
+        Box(modifier = modifier.fillMaxWidth()) {
+            diagramContent()
         }
     }
 }
