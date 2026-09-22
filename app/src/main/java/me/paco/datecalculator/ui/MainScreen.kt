@@ -1,7 +1,7 @@
 package me.paco.datecalculator.ui
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,14 +20,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,26 +40,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
-import me.paco.datecalculator.R
+import me.paco.datecalculator.ui.components.DynamicCalendarWatermarkBg
+import me.paco.datecalculator.ui.screens.AgeCalculatorScreen
 import me.paco.datecalculator.ui.screens.DateCalculationScreen
 import me.paco.datecalculator.ui.screens.DateDiffScreen
+import me.paco.datecalculator.ui.screens.HomeScreen
 import me.paco.datecalculator.ui.screens.LunarConverterScreen
-import me.paco.datecalculator.ui.screens.SettingsScreen
+import me.paco.datecalculator.ui.theme.DateCalculatorTheme
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import kotlin.math.abs
 
@@ -70,154 +75,207 @@ fun MainScreen(
     val uiState by viewModel.uiState.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
-    // 启动时自动加载保存的地区设置 (持久化存储)
     LaunchedEffect(Unit) {
         viewModel.initPreferences(context)
     }
 
-    val navItems = listOf(
-        stringResource(R.string.tab_workday) to Icons.Default.CalendarToday,
-        stringResource(R.string.tab_date_diff) to Icons.AutoMirrored.Filled.CompareArrows,
-        stringResource(R.string.tab_lunar) to Icons.Default.SwapHoriz,
-        stringResource(R.string.tab_settings) to Icons.Default.Settings
-    )
+    val showHome = uiState.homeConfig.showHomeScreen
 
-    // 支持左右手势滑动切换页面的 Pager 状态
+    // 底栏不保留历史或设置，全部为纯功能选项
+    val navItems = remember(showHome) {
+        if (showHome) {
+            listOf(
+                "首页" to Icons.Default.Home,
+                "日期计算" to Icons.Default.CalendarToday,
+                "倒数日" to Icons.Default.Event,
+                "农历转换" to Icons.Default.SwapHoriz,
+                "年龄计算" to Icons.Default.Cake
+            )
+        } else {
+            listOf(
+                "日期计算" to Icons.Default.CalendarToday,
+                "倒数日" to Icons.Default.Event,
+                "农历转换" to Icons.Default.SwapHoriz,
+                "年龄计算" to Icons.Default.Cake
+            )
+        }
+    }
+
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { navItems.size })
 
-    Scaffold(
-        bottomBar = {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onPress = { offset ->
-                                val tabWidthPx = size.width / navItems.size.toFloat()
-                                val targetIndex = (offset.x / tabWidthPx).toInt().coerceIn(0, navItems.size - 1)
-                                if (targetIndex != pagerState.currentPage) {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(
-                                            page = targetIndex,
-                                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
-                                        )
-                                    }
-                                }
-                            }
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(
-                                        page = pagerState.targetPage,
-                                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
-                                    )
-                                }
-                            },
-                            onDragCancel = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(
-                                        page = pagerState.targetPage,
-                                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
-                                    )
-                                }
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                coroutineScope.launch {
-                                    val scaleFactor = navItems.size.toFloat()
-                                    pagerState.dispatchRawDelta(dragAmount * scaleFactor)
-                                }
-                            }
-                        )
-                    }
-            ) {
-                val totalWidth = maxWidth
-                val tabCount = navItems.size
-                val tabWidth = totalWidth / tabCount
-
-                // 使用统一的 pagerState 实时偏移驱动底栏指示器
-                val pageFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                val indicatorOffsetX = tabWidth * pageFraction
-
-                // 丝滑移动的高亮背景胶囊
-                Box(
-                    modifier = Modifier
-                        .offset(x = indicatorOffsetX)
-                        .width(tabWidth)
-                        .height(80.dp)
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-
-                // 底部标签按钮 (颜色与 Icon 采用连续线性插值)
-                Row(
+    DateCalculatorTheme(
+        themePreset = uiState.themePreset,
+        customPrimaryColorHex = uiState.customPrimaryColorHex
+    ) {
+        Scaffold(
+            bottomBar = {
+                // 底栏高度降低 15% (80dp -> 68dp)
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(80.dp)
-                ) {
-                    navItems.forEachIndexed { index, (label, icon) ->
-                        val distance = abs(pageFraction - index)
-                        val selectedProgress = (1f - distance).coerceIn(0f, 1f)
-                        val textColor = lerp(
-                            start = MaterialTheme.colorScheme.onSurfaceVariant,
-                            stop = Color.White,
-                            fraction = selectedProgress
-                        )
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+                        .pointerInput(navItems.size) {
+                            detectTapGestures(
+                                onPress = { offset ->
+                                    val tabWidthPx = size.width / navItems.size.toFloat()
+                                    val targetIndex = (offset.x / tabWidthPx).toInt().coerceIn(0, navItems.size - 1)
+                                    if (targetIndex != pagerState.currentPage) {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(
+                                                page = targetIndex,
+                                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                            )
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                        .pointerInput(navItems.size) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
                                     coroutineScope.launch {
                                         pagerState.animateScrollToPage(
-                                            page = index,
-                                            animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                            page = pagerState.targetPage,
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                                         )
                                     }
                                 },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = textColor
+                                onDragCancel = {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(
+                                            page = pagerState.targetPage,
+                                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                        )
+                                    }
+                                },
+                                onHorizontalDrag = { _, dragAmount ->
+                                    coroutineScope.launch {
+                                        val scaleFactor = navItems.size.toFloat()
+                                        pagerState.dispatchRawDelta(dragAmount * scaleFactor)
+                                    }
+                                }
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = label,
-                                color = textColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
+                        }
+                ) {
+                    val totalWidth = maxWidth
+                    val tabCount = navItems.size
+                    val tabWidth = totalWidth / tabCount
+
+                    val pageFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                    val indicatorOffsetX = tabWidth * pageFraction
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = indicatorOffsetX)
+                            .width(tabWidth)
+                            .height(68.dp)
+                            .padding(horizontal = 6.dp, vertical = 8.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(68.dp)
+                    ) {
+                        navItems.forEachIndexed { index, (label, icon) ->
+                            val distance = abs(pageFraction - index)
+                            val selectedProgress = (1f - distance).coerceIn(0f, 1f)
+                            val textColor = lerp(
+                                start = MaterialTheme.colorScheme.onSurfaceVariant,
+                                stop = Color.White,
+                                fraction = selectedProgress
                             )
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        if (pagerState.currentPage != index) {
+                                            coroutineScope.launch {
+                                                pagerState.animateScrollToPage(
+                                                    page = index,
+                                                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                                )
+                                            }
+                                        }
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = textColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = label,
+                                    color = textColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-    ) { innerPadding ->
-        val modifier = Modifier.padding(innerPadding)
+        ) { innerPadding ->
+            val modifier = Modifier.padding(innerPadding)
 
-        // 预渲染相邻页面 (beyondBoundsPageCount = 1)
-        HorizontalPager(
-            state = pagerState,
-            beyondBoundsPageCount = 1,
-            modifier = modifier.fillMaxSize()
-        ) { page ->
-            when (page) {
-                0 -> DateCalculationScreen(viewModel = viewModel, uiState = uiState)
-                1 -> DateDiffScreen(viewModel = viewModel, uiState = uiState)
-                2 -> LunarConverterScreen(viewModel = viewModel, uiState = uiState)
-                3 -> SettingsScreen(viewModel = viewModel, uiState = uiState)
+            val pageFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction
+            val watermarkAlpha = if (showHome) {
+                pageFraction.coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = watermarkAlpha }
+                ) {
+                    DynamicCalendarWatermarkBg(
+                        weekendRule = uiState.weekendRule,
+                        enableHolidays = uiState.enableChineseHolidays,
+                        holidayRegion = uiState.holidayRegion,
+                        isCurrentWeekBigWeek = uiState.isCurrentWeekBigWeek
+                    )
+                }
+
+                HorizontalPager(
+                    state = pagerState,
+                    beyondBoundsPageCount = 1,
+                    modifier = modifier.fillMaxSize()
+                ) { page ->
+                    key(page) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (showHome) {
+                                when (page) {
+                                    0 -> HomeScreen(viewModel = viewModel, uiState = uiState)
+                                    1 -> DateCalculationScreen(viewModel = viewModel, uiState = uiState)
+                                    2 -> DateDiffScreen(viewModel = viewModel, uiState = uiState)
+                                    3 -> LunarConverterScreen(viewModel = viewModel, uiState = uiState)
+                                    4 -> AgeCalculatorScreen(viewModel = viewModel, uiState = uiState)
+                                }
+                            } else {
+                                when (page) {
+                                    0 -> DateCalculationScreen(viewModel = viewModel, uiState = uiState)
+                                    1 -> DateDiffScreen(viewModel = viewModel, uiState = uiState)
+                                    2 -> LunarConverterScreen(viewModel = viewModel, uiState = uiState)
+                                    3 -> AgeCalculatorScreen(viewModel = viewModel, uiState = uiState)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
