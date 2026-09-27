@@ -30,9 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.DarkMode
+import me.paco.datecalculator.ui.theme.LocalDarkTheme
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Home
-import me.paco.datecalculator.ui.components.NeumorphicCustomPopup
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
@@ -54,7 +55,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -63,7 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import me.paco.datecalculator.R
+import me.paco.datecalculator.data.AppLanguage
 import me.paco.datecalculator.data.DarkThemeMode
 import me.paco.datecalculator.data.HolidayRegion
 import me.paco.datecalculator.data.RegionalHolidays
@@ -72,13 +72,14 @@ import me.paco.datecalculator.data.WeekendRule
 import me.paco.datecalculator.ui.components.NeumorphicAccent
 import me.paco.datecalculator.ui.components.NeumorphicBg
 import me.paco.datecalculator.ui.components.NeumorphicChip
+import me.paco.datecalculator.ui.components.NeumorphicCustomPopup
 import me.paco.datecalculator.ui.components.NeumorphicRadioButton
 import me.paco.datecalculator.ui.components.NeumorphicTextPrimary
 import me.paco.datecalculator.ui.components.neumorphicExtruded
 import me.paco.datecalculator.ui.components.neumorphicInset
-import me.paco.datecalculator.ui.theme.LocalDarkTheme
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorUiState
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
+import me.paco.datecalculator.util.LanguageUtils
 import me.paco.datecalculator.util.LocationUtils
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -91,6 +92,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val isDark = LocalDarkTheme.current
+    val lang = uiState.appLanguage
+    val isChinese = lang.isChineseLocale
 
     var regionMenuExpanded by remember { mutableStateOf(false) }
 
@@ -130,11 +133,51 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "系统设置",
+                text = LanguageUtils.getString("settings_title", lang),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = NeumorphicTextPrimary
             )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // 0. 语言设置 Card (新增：跟随系统选项，排在第1位)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .neumorphicExtruded(shape = RoundedCornerShape(20.dp), elevation = 5.dp)
+                .background(NeumorphicBg, shape = RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .padding(14.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(imageVector = Icons.Default.Language, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(LanguageUtils.getString("settings_language", lang), fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppLanguage.entries.forEach { appLang ->
+                        val isSelected = (uiState.appLanguage == appLang)
+                        val displayName = if (appLang == AppLanguage.SYSTEM) LanguageUtils.getString("dark_mode_system", lang) else appLang.nativeName
+                        NeumorphicChip(
+                            text = displayName,
+                            selected = isSelected,
+                            onClick = {
+                                viewModel.updateAppLanguage(appLang, context)
+                            }
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -152,7 +195,7 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.Home, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("首页功能显示与显隐设置", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
+                    Text(LanguageUtils.getString("settings_home_config", lang), fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -167,7 +210,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("显示首页 (Home Screen)", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("home_show_screen", lang), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = NeumorphicTextPrimary)
                     Switch(
                         checked = config.showHomeScreen,
                         onCheckedChange = { viewModel.updateHomeConfig(config.copy(showHomeScreen = it), context) },
@@ -178,16 +221,31 @@ fun SettingsScreen(
                 HorizontalDivider(color = NeumorphicTextPrimary.copy(alpha = 0.1f))
 
                 // 子模块开关列表
-                val moduleSwitches = listOf(
-                    "月历 (Monthly Calendar)" to config.showCalendar,
-                    "当日黄历 (Almanac)" to config.showAlmanac,
-                    "二十四节气 (Solar Terms)" to config.showSolarTerms,
-                    "农历日期 (Lunar Date)" to config.showLunar,
-                    "星座与运势 (Zodiac & Fortune)" to config.showZodiacFortune,
-                    "当日及未来三日天气 (Weather Forecast)" to config.showWeather
-                )
+                val moduleList = mutableListOf<Triple<String, Boolean, (Boolean) -> Unit>>()
+                moduleList.add(Triple(LanguageUtils.getString("home_calendar", lang), config.showCalendar) { checked ->
+                    viewModel.updateHomeConfig(config.copy(showCalendar = checked), context)
+                })
+                if (isChinese) {
+                    moduleList.add(Triple(LanguageUtils.getString("home_almanac", lang), config.showAlmanac) { checked ->
+                        viewModel.updateHomeConfig(config.copy(showAlmanac = checked), context)
+                    })
+                }
+                moduleList.add(Triple(LanguageUtils.getString("home_solar_terms", lang), config.showSolarTerms) { checked ->
+                    viewModel.updateHomeConfig(config.copy(showSolarTerms = checked), context)
+                })
+                if (isChinese) {
+                    moduleList.add(Triple(LanguageUtils.getString("home_lunar", lang), config.showLunar) { checked ->
+                        viewModel.updateHomeConfig(config.copy(showLunar = checked), context)
+                    })
+                }
+                moduleList.add(Triple(LanguageUtils.getString("home_zodiac", lang), config.showZodiacFortune) { checked ->
+                    viewModel.updateHomeConfig(config.copy(showZodiacFortune = checked), context)
+                })
+                moduleList.add(Triple(LanguageUtils.getString("home_weather", lang), config.showWeather) { checked ->
+                    viewModel.updateHomeConfig(config.copy(showWeather = checked), context)
+                })
 
-                moduleSwitches.forEachIndexed { idx, (label, isChecked) ->
+                moduleList.forEach { (label, isChecked, onToggle) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -198,17 +256,7 @@ fun SettingsScreen(
                         Text(label, fontSize = 12.sp, color = NeumorphicTextPrimary.copy(alpha = 0.85f))
                         Switch(
                             checked = isChecked,
-                            onCheckedChange = { checked ->
-                                val newConfig = when (idx) {
-                                    0 -> config.copy(showCalendar = checked)
-                                    1 -> config.copy(showAlmanac = checked)
-                                    2 -> config.copy(showSolarTerms = checked)
-                                    3 -> config.copy(showLunar = checked)
-                                    4 -> config.copy(showZodiacFortune = checked)
-                                    else -> config.copy(showWeather = checked)
-                                }
-                                viewModel.updateHomeConfig(newConfig, context)
-                            },
+                            onCheckedChange = onToggle,
                             modifier = Modifier.scale(0.72f)
                         )
                     }
@@ -238,7 +286,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = stringResource(R.string.label_region_selection),
+                        text = LanguageUtils.getString("settings_region", lang),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = NeumorphicAccent
@@ -260,7 +308,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.GpsFixed, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("GPS 自动识别所在地", fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary, fontSize = 13.sp)
+                        Text(LanguageUtils.getString("settings_gps_auto", lang), fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary, fontSize = 13.sp)
                     }
 
                     Switch(
@@ -280,7 +328,7 @@ fun SettingsScreen(
                                 } else {
                                     viewModel.updateGpsAutoDetect(true, context)
                                     val detected = LocationUtils.detectCurrentRegion(context)
-                                    Toast.makeText(context, "已开启 GPS 自动识别，匹配所在地: ${detected.flagEmoji} ${detected.nativeName}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "GPS matched: ${detected.flagEmoji} ${detected.getLocalizedName(lang)}", Toast.LENGTH_SHORT).show()
                                 }
                             } else {
                                 viewModel.updateGpsAutoDetect(false, context)
@@ -303,7 +351,7 @@ fun SettingsScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .semantics {
                                 role = Role.Button
-                                contentDescription = "当前选择的地区: ${selected.nativeName}，点击展开地区选择列表"
+                                contentDescription = "Select region: ${selected.getLocalizedName(lang)}"
                             }
                             .clickable { regionMenuExpanded = true }
                             .padding(horizontal = 14.dp),
@@ -315,12 +363,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${selected.flagEmoji} ${selected.nativeName}",
+                                text = "${selected.flagEmoji} ${selected.getLocalizedName(lang)}",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NeumorphicTextPrimary
                             )
-                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = "展开地区下拉菜单", tint = NeumorphicAccent, modifier = Modifier.size(20.dp))
+                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = "Dropdown", tint = NeumorphicAccent, modifier = Modifier.size(20.dp))
                         }
                     }
 
@@ -342,7 +390,7 @@ fun SettingsScreen(
                                     )
                                     .semantics {
                                         role = Role.Button
-                                        contentDescription = "选择地区: ${region.nativeName}"
+                                        contentDescription = "Region: ${region.getLocalizedName(lang)}"
                                     }
                                     .clickable {
                                         viewModel.updateHolidayRegion(region, context)
@@ -351,7 +399,7 @@ fun SettingsScreen(
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Text(
-                                    text = "${region.flagEmoji} ${region.nativeName}",
+                                    text = "${region.flagEmoji} ${region.getLocalizedName(lang)}",
                                     fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold,
                                     color = if (isCurrent) NeumorphicAccent else NeumorphicTextPrimary,
                                     fontSize = 14.sp
@@ -378,7 +426,7 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("同步最新节假日数据", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+                        Text(LanguageUtils.getString("settings_sync_holidays", lang), fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
                     }
                 }
             }
@@ -399,16 +447,8 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.Celebration, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("常用倒数日节日配置", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
+                    Text(LanguageUtils.getString("common_countdown", lang), fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "点击节日按钮切换在“倒数日”页面的显示或隐藏配置:",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 12.sp,
-                    color = NeumorphicTextPrimary.copy(alpha = 0.7f)
-                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -421,8 +461,9 @@ fun SettingsScreen(
                 ) {
                     allPresets.forEach { holidayName ->
                         val isEnabled = !uiState.disabledPresetHolidays.contains(holidayName)
+                        val localizedName = LanguageUtils.getLocalizedHolidayName(holidayName, lang)
                         NeumorphicChip(
-                            text = if (isEnabled) holidayName else "$holidayName (已隐藏)",
+                            text = if (isEnabled) localizedName else "$localizedName (OFF)",
                             selected = isEnabled,
                             onClick = { viewModel.togglePresetHolidayEnabled(holidayName) }
                         )
@@ -444,7 +485,7 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = stringResource(R.string.label_weekend_mode),
+                    text = LanguageUtils.getString("rule_weekend_title", lang),
                     fontWeight = FontWeight.Bold,
                     color = NeumorphicAccent,
                     fontSize = 14.sp
@@ -457,18 +498,18 @@ fun SettingsScreen(
                 ) {
                     WeekendRule.entries.forEach { rule ->
                         val ruleLabel = when (rule) {
-                            WeekendRule.STANDARD_FIVE_DAYS -> stringResource(R.string.rule_five_days)
-                            WeekendRule.ALTERNATE_BIG_SMALL_WEEKS -> stringResource(R.string.rule_big_small_weeks)
-                            WeekendRule.SIX_DAYS_SUNDAY -> stringResource(R.string.rule_six_days_sunday)
-                            WeekendRule.SIX_DAYS_SATURDAY -> stringResource(R.string.rule_six_days_saturday)
-                            WeekendRule.SEVEN_DAYS -> stringResource(R.string.rule_seven_days)
+                            WeekendRule.STANDARD_FIVE_DAYS -> LanguageUtils.getString("rule_five_days", lang)
+                            WeekendRule.ALTERNATE_BIG_SMALL_WEEKS -> LanguageUtils.getString("rule_big_small_weeks", lang)
+                            WeekendRule.SIX_DAYS_SUNDAY -> LanguageUtils.getString("rule_six_days_sunday", lang)
+                            WeekendRule.SIX_DAYS_SATURDAY -> LanguageUtils.getString("rule_six_days_saturday", lang)
+                            WeekendRule.SEVEN_DAYS -> LanguageUtils.getString("rule_seven_days", lang)
                         }
                         val ruleDesc = when (rule) {
-                            WeekendRule.STANDARD_FIVE_DAYS -> stringResource(R.string.rule_five_days_desc)
-                            WeekendRule.ALTERNATE_BIG_SMALL_WEEKS -> stringResource(R.string.rule_big_small_weeks_desc)
-                            WeekendRule.SIX_DAYS_SUNDAY -> stringResource(R.string.rule_six_days_sunday_desc)
-                            WeekendRule.SIX_DAYS_SATURDAY -> stringResource(R.string.rule_six_days_saturday_desc)
-                            WeekendRule.SEVEN_DAYS -> stringResource(R.string.rule_seven_days_desc)
+                            WeekendRule.STANDARD_FIVE_DAYS -> LanguageUtils.getString("rule_five_days_desc", lang)
+                            WeekendRule.ALTERNATE_BIG_SMALL_WEEKS -> LanguageUtils.getString("rule_big_small_weeks_desc", lang)
+                            WeekendRule.SIX_DAYS_SUNDAY -> LanguageUtils.getString("rule_six_days_sunday_desc", lang)
+                            WeekendRule.SIX_DAYS_SATURDAY -> LanguageUtils.getString("rule_six_days_saturday_desc", lang)
+                            WeekendRule.SEVEN_DAYS -> LanguageUtils.getString("rule_seven_days_desc", lang)
                         }
 
                         val isSelected = (rule == uiState.weekendRule)
@@ -512,25 +553,6 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-
-                            if (isSelected && rule == WeekendRule.ALTERNATE_BIG_SMALL_WEEKS) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .padding(start = 32.dp)
-                                        .fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("本周状态: ", fontSize = 12.sp, color = NeumorphicTextPrimary)
-                                    NeumorphicChip(
-                                        text = if (uiState.isCurrentWeekBigWeek) "大周 (双休)" else "小周 (单休)",
-                                        selected = true,
-                                        onClick = {
-                                            viewModel.updateIsBigWeek(!uiState.isCurrentWeekBigWeek, context)
-                                        }
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -539,7 +561,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 5. Material 3 主题配色与调色盘设置 Card (遵照用户指令：放置在周末休息模式 Card 正下方，更名为“深色模式”)
+        // 5. Material 3 主题配色与调色盘设置 Card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -552,11 +574,8 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.Palette, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("主题配色方案", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
+                    Text(LanguageUtils.getString("settings_theme", lang), fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("根据喜好选择主题调色方案或通过 14 款精选调色盘自由设定:", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.7f))
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -567,8 +586,9 @@ fun SettingsScreen(
                 ) {
                     listOf(ThemeColorPreset.SYSTEM, ThemeColorPreset.CUSTOM).forEach { preset ->
                         val isSelected = (uiState.themePreset == preset)
+                        val labelText = if (preset == ThemeColorPreset.SYSTEM) LanguageUtils.getString("dark_mode_system", lang) else LanguageUtils.getString("custom_color", lang)
                         NeumorphicChip(
-                            text = preset.label,
+                            text = labelText,
                             selected = isSelected,
                             onClick = {
                                 viewModel.updateThemePreset(preset, context)
@@ -577,9 +597,9 @@ fun SettingsScreen(
                     }
                 }
 
-                // 调色盘 Picker (14 款精美调色盘选择，无右侧橙色条)
+                // 调色盘 Picker (14 款精美调色盘选择)
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("调色盘 (14 款精选主色调):", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                Text(LanguageUtils.getString("palette_title", lang), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val customPaletteColors = listOf(
@@ -622,7 +642,7 @@ fun SettingsScreen(
                                 .clip(CircleShape)
                                 .clickable {
                                     viewModel.updateCustomPrimaryColor(colorHex, context)
-                                    Toast.makeText(context, "已切换主色调: $colorName", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Color: $colorName", Toast.LENGTH_SHORT).show()
                                 }
                         )
                     }
@@ -635,7 +655,7 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.DarkMode, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("深色模式", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
+                    Text(LanguageUtils.getString("settings_dark_mode", lang), fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 14.sp)
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -647,8 +667,13 @@ fun SettingsScreen(
                 ) {
                     DarkThemeMode.entries.forEach { mode ->
                         val isSelected = (uiState.darkThemeMode == mode)
+                        val modeText = when (mode) {
+                            DarkThemeMode.SYSTEM -> LanguageUtils.getString("dark_mode_system", lang)
+                            DarkThemeMode.ON -> LanguageUtils.getString("dark_mode_on", lang)
+                            DarkThemeMode.OFF -> LanguageUtils.getString("dark_mode_off", lang)
+                        }
                         NeumorphicChip(
-                            text = mode.label,
+                            text = modeText,
                             selected = isSelected,
                             onClick = {
                                 viewModel.updateDarkThemeMode(mode, context)

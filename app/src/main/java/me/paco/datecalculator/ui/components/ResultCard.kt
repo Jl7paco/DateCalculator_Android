@@ -5,9 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -15,9 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,27 +34,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.paco.datecalculator.R
+import me.paco.datecalculator.data.AppLanguage
 import me.paco.datecalculator.data.CalculationType
 import me.paco.datecalculator.data.DateMode
 import me.paco.datecalculator.data.HolidayRegion
 import me.paco.datecalculator.data.StageSegmentResult
 import me.paco.datecalculator.data.WeekendRule
+import me.paco.datecalculator.ui.components.NeumorphicIconButton
 import me.paco.datecalculator.util.DateCalculatorUtils
+import me.paco.datecalculator.util.LanguageUtils
 import me.paco.datecalculator.util.ShareUtils
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -79,25 +71,17 @@ fun ResultCard(
     enableHolidays: Boolean = true,
     holidayRegion: HolidayRegion = HolidayRegion.CHINA,
     isCurrentWeekBigWeek: Boolean = true,
+    appLanguage: AppLanguage = AppLanguage.SIMPLIFIED_CHINESE,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val dateStr = DateCalculatorUtils.formatDate(resultDate)
+    val dateStr = DateCalculatorUtils.formatDate(resultDate, appLanguage)
     val shortDateStr = resultDate.format(DateCalculatorUtils.SHORT_DATE_FORMATTER)
-    val descStr = DateCalculatorUtils.getDateDescription(resultDate)
+    val descStr = DateCalculatorUtils.formatDateWithWeek(resultDate, appLanguage)
     val isWork = DateCalculatorUtils.isWorkday(resultDate, weekendRule, enableHolidays, holidayRegion, isCurrentWeekBigWeek)
 
-    val titleDisplay = when (title) {
-        "工作日计算结果日期" -> stringResource(R.string.label_result_title_workday)
-        "自然日计算结果日期" -> stringResource(R.string.label_result_title_natural)
-        else -> title
-    }
-
-    val chipDisplay = if (isWork) {
-        stringResource(R.string.label_workday_chip)
-    } else {
-        stringResource(R.string.label_weekend_chip)
-    }
+    val titleDisplay = if (dateMode == DateMode.WORKDAY) LanguageUtils.getString("result_title_workday", appLanguage) else LanguageUtils.getString("result_title_natural", appLanguage)
+    val chipDisplay = if (isWork) LanguageUtils.getString("workday_chip", appLanguage) else LanguageUtils.getString("weekend_chip", appLanguage)
 
     val copyToast = stringResource(R.string.toast_copied)
     val shareText = "$titleDisplay: $dateStr ($descStr)"
@@ -176,7 +160,7 @@ fun ResultCard(
                 HorizontalDivider(color = NeumorphicTextPrimary.copy(alpha = 0.15f))
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val unitLabel = if (dateMode == DateMode.WORKDAY) "工作日" else "自然日"
+                val unitLabel = if (dateMode == DateMode.WORKDAY) LanguageUtils.getString("workday", appLanguage) else LanguageUtils.getString("natural_day", appLanguage)
                 val rawDays = daysInput.toLongOrNull() ?: 0L
                 val singleSegment = StageSegmentResult(
                     stageIndex = 0,
@@ -194,10 +178,11 @@ fun ResultCard(
                     finalDate = resultDate,
                     segments = listOf(singleSegment),
                     modeLabel = unitLabel,
-                    regionLabel = "${holidayRegion.flagEmoji} ${holidayRegion.nativeName}",
+                    regionLabel = "${holidayRegion.flagEmoji} ${holidayRegion.getLocalizedName(appLanguage)}",
                     showOuterCard = false,
                     showExportButton = false,
-                    showSubTimeline = false // 单段推算隐藏子时间轴，仅保留总时间安排主时间轴
+                    showSubTimeline = false,
+                    language = appLanguage
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -231,49 +216,5 @@ fun ResultCard(
                 }
             }
         }
-    }
-}
-
-/**
- * 部署在右下角的纯图标新拟物按键
- */
-@Composable
-fun NeumorphicIconButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = 42.dp
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.92f else 1.0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "IconBtnScale"
-    )
-
-    Box(
-        modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .neumorphicExtruded(shape = CircleShape, elevation = 4.dp)
-            .background(NeumorphicBg, shape = CircleShape)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null
-            ) { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = NeumorphicAccent,
-            modifier = Modifier.size(18.dp)
-        )
     }
 }

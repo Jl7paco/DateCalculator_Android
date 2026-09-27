@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import me.paco.datecalculator.data.AppLanguage
 import me.paco.datecalculator.data.RegionalHolidays
 import me.paco.datecalculator.ui.components.HistoryOverlayDialog
 import me.paco.datecalculator.ui.components.NeumorphicAccent
@@ -67,6 +68,7 @@ import me.paco.datecalculator.ui.components.neumorphicInset
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorUiState
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import me.paco.datecalculator.util.DateCalculatorUtils
+import me.paco.datecalculator.util.LanguageUtils
 import me.paco.datecalculator.util.LunarCalendarUtils
 import me.paco.datecalculator.util.WeatherUtils
 import java.time.LocalDate
@@ -82,6 +84,9 @@ fun HomeScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val homeConfig = uiState.homeConfig
+    val lang = uiState.appLanguage
+    val effectiveLang = lang.getEffectiveLanguage()
+    val isChineseLanguage = (effectiveLang == AppLanguage.SIMPLIFIED_CHINESE || effectiveLang == AppLanguage.TRADITIONAL_CHINESE)
 
     var currentYearMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedCalendarDate by remember { mutableStateOf(LocalDate.now()) }
@@ -122,7 +127,7 @@ fun HomeScreen(
     val todayLunar = LunarCalendarUtils.solarToLunar(selectedCalendarDate)
     val almanac = LunarCalendarUtils.getAlmanacYiJi(selectedCalendarDate)
     val (constName, constEmoji) = LunarCalendarUtils.getConstellationInfo(selectedCalendarDate)
-    val fortune = LunarCalendarUtils.getDailyFortune(selectedCalendarDate, constName)
+    val fortune = LunarCalendarUtils.getDailyFortune(selectedCalendarDate, constName, lang)
     val weatherList = uiState.liveWeatherList ?: WeatherUtils.getWeatherForecast(selectedCalendarDate)
 
     HistoryOverlayDialog(
@@ -145,7 +150,7 @@ fun HomeScreen(
             .verticalScroll(scrollState)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
-        // 顶栏 (36dp 高度, 15sp 标题，删掉冗余词样“首页”)
+        // 顶栏 (36dp 高度, 15sp 标题，跟随语言设置动态翻译)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -162,7 +167,7 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "日期计算器",
+                    text = LanguageUtils.getString("app_title", lang),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = NeumorphicTextPrimary
@@ -181,7 +186,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.History,
-                        contentDescription = "查看历史记录",
+                        contentDescription = LanguageUtils.getString("history_title", lang),
                         tint = NeumorphicAccent,
                         modifier = Modifier.size(16.dp)
                     )
@@ -198,7 +203,7 @@ fun HomeScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
-                        contentDescription = "打开设置",
+                        contentDescription = LanguageUtils.getString("settings_title", lang),
                         tint = NeumorphicAccent,
                         modifier = Modifier.size(16.dp)
                     )
@@ -208,7 +213,7 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // ================= 月历视图 (高度扩展至 44dp 单元格，文字绝对清晰完整) =================
+        // ================= 月历视图 (全新规则：仅在 简体/繁体中文 界面设置下展示农历) =================
         if (homeConfig.showCalendar) {
             Box(
                 modifier = Modifier
@@ -230,7 +235,7 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "${currentYearMonth.year}年 ${currentYearMonth.monthValue}月",
+                                text = LanguageUtils.getLocalizedYearMonth(currentYearMonth, lang),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = NeumorphicTextPrimary
@@ -265,7 +270,7 @@ fun HomeScreen(
                                     .padding(horizontal = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("今天", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text(LanguageUtils.getString("today", lang), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             }
 
                             Box(
@@ -286,7 +291,7 @@ fun HomeScreen(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    val weekTitles = listOf("日", "一", "二", "三", "四", "五", "六")
+                    val weekTitles = LanguageUtils.getWeekHeaders(lang)
                     Row(modifier = Modifier.fillMaxWidth()) {
                         weekTitles.forEachIndexed { idx, w ->
                             val isWeekendCol = (idx == 0 || idx == 6)
@@ -329,10 +334,13 @@ fun HomeScreen(
                                     val isShift = uiState.enableChineseHolidays && !uiState.disableChinaShiftWorkdays && RegionalHolidays.isShiftWorkday(cellDate, uiState.holidayRegion)
                                     val isWeekend = uiState.weekendRule.isWeekend(cellDate, uiState.isCurrentWeekBigWeek)
 
+                                    // 核心规则：仅在简体中文/繁体中文界面设置下展示农历
                                     val dayLunar = LunarCalendarUtils.solarToLunar(cellDate)
-                                    val lunarText = if (dayLunar.solarTerm.isNotEmpty()) dayLunar.solarTerm
-                                                    else if (dayLunar.festival.isNotEmpty()) dayLunar.festival.take(2)
-                                                    else dayLunar.lunarDayName
+                                    val lunarText = if (isChineseLanguage) {
+                                        if (dayLunar.solarTerm.isNotEmpty()) dayLunar.solarTerm
+                                        else if (dayLunar.festival.isNotEmpty()) dayLunar.festival.take(2)
+                                        else dayLunar.lunarDayName
+                                    } else ""
 
                                     val cellShape = RoundedCornerShape(8.dp)
                                     val cellModifier = if (isSelected) {
@@ -386,14 +394,16 @@ fun HomeScreen(
                                                 }
                                             }
 
-                                            Text(
-                                                text = lunarText,
-                                                fontSize = 9.sp,
-                                                color = if (isSelected) Color.White.copy(alpha = 0.85f) else NeumorphicTextPrimary.copy(alpha = 0.6f),
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                            if (lunarText.isNotEmpty()) {
+                                                Text(
+                                                    text = lunarText,
+                                                    fontSize = 9.sp,
+                                                    color = if (isSelected) Color.White.copy(alpha = 0.85f) else NeumorphicTextPrimary.copy(alpha = 0.6f),
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 } else {
@@ -410,8 +420,8 @@ fun HomeScreen(
 
         // ================= 当日黄历、节气、农历、天气、星座运势 =================
 
-        // 1. 当日农历、节气与老黄历宜忌 Card (空间紧凑压缩)
-        if (homeConfig.showLunar || homeConfig.showSolarTerms || homeConfig.showAlmanac) {
+        // 1. 当日农历、节气与老黄历宜忌 Card (核心规则：仅在简体中文/繁体中文界面设置下展示)
+        if (isChineseLanguage && (homeConfig.showLunar || homeConfig.showSolarTerms || homeConfig.showAlmanac)) {
             val combinedShape = RoundedCornerShape(18.dp)
             Box(
                 modifier = Modifier
@@ -429,7 +439,7 @@ fun HomeScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = DateCalculatorUtils.formatDateWithWeek(selectedCalendarDate),
+                                text = DateCalculatorUtils.formatDateWithWeek(selectedCalendarDate, lang),
                                 fontSize = 14.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = NeumorphicTextPrimary
@@ -461,7 +471,7 @@ fun HomeScreen(
                         HorizontalDivider(color = NeumorphicTextPrimary.copy(alpha = 0.1f))
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        // 老黄历宜忌
+                        // 老黄历宜忌 (跟随语言翻译)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -473,7 +483,7 @@ fun HomeScreen(
                                     .background(Color(0xFF10B981)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("宜", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
+                                Text(LanguageUtils.getString("yi_label", lang), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
                             }
 
                             Spacer(modifier = Modifier.width(6.dp))
@@ -484,13 +494,14 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 almanac.yiList.forEach { yiItem ->
+                                    val translatedYi = LanguageUtils.getLocalizedAlmanacItem(yiItem, lang)
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(Color(0xFF10B981).copy(alpha = 0.15f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text(yiItem, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
+                                        Text(translatedYi, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
                                     }
                                 }
                             }
@@ -509,7 +520,7 @@ fun HomeScreen(
                                     .background(Color(0xFF64748B)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("忌", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
+                                Text(LanguageUtils.getString("ji_label", lang), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
                             }
 
                             Spacer(modifier = Modifier.width(6.dp))
@@ -520,13 +531,14 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 almanac.jiList.forEach { jiItem ->
+                                    val translatedJi = LanguageUtils.getLocalizedAlmanacItem(jiItem, lang)
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(Color(0xFF64748B).copy(alpha = 0.15f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Text(jiItem, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                                        Text(translatedJi, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
                                     }
                                 }
                             }
@@ -538,7 +550,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // 2. 当日及未来三日天气预报 Card (已安全回复恢复)
+        // 2. 当日及未来三日天气预报 Card (城市地名多语言翻译)
         if (homeConfig.showWeather) {
             Box(
                 modifier = Modifier
@@ -555,7 +567,8 @@ fun HomeScreen(
                     ) {
                         Icon(imageVector = Icons.Default.WbSunny, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("📍 ${uiState.currentCityName} · 当地及未来三日天气推算", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 12.5.sp)
+                        val localizedCity = LanguageUtils.getLocalizedCityName(uiState.currentCityName, lang)
+                        Text("📍 $localizedCity · ${LanguageUtils.getString("forecast_title", lang)}", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 12.5.sp)
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
@@ -574,11 +587,11 @@ fun HomeScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(weather.dayName, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                                    Text(LanguageUtils.getDayName(weather.dayName, lang), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(weather.iconEmoji, fontSize = 16.sp)
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    Text(weather.condition, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = NeumorphicTextPrimary)
+                                    Text(LanguageUtils.getWeatherCondition(weather.condition, lang), fontSize = 10.sp, fontWeight = FontWeight.Medium, color = NeumorphicTextPrimary)
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text("${weather.tempMin}°~${weather.tempMax}°", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = NeumorphicAccent)
                                 }
@@ -591,7 +604,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // 3. 星座与运势 Card (在未滚动默认状态下，精准露出“⭐ 处女座 每日运势”标题行)
+        // 3. 星座与运势 Card (星座名称多语言翻译)
         if (homeConfig.showZodiacFortune) {
             Box(
                 modifier = Modifier
@@ -610,7 +623,8 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("${fortune.emoji} ${fortune.constellation} (${fortune.dateRange}) 每日运势", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 13.sp)
+                            val localizedConstellation = LanguageUtils.getLocalizedConstellation(fortune.constellation, lang)
+                            Text("$localizedConstellation (${fortune.dateRange}) ${LanguageUtils.getString("fortune_suffix", lang)}", fontWeight = FontWeight.Bold, color = NeumorphicAccent, fontSize = 13.sp)
                         }
 
                         Row {
@@ -636,8 +650,8 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("幸运数字: ${fortune.luckyNumber}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeumorphicAccent)
-                        Text("幸运颜色: ${fortune.luckyColor}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeumorphicAccent)
+                        Text("${LanguageUtils.getString("lucky_number", lang)}: ${fortune.luckyNumber}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeumorphicAccent)
+                        Text("${LanguageUtils.getString("lucky_color", lang)}: ${fortune.luckyColor}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeumorphicAccent)
                     }
                 }
             }

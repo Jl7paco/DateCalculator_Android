@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import me.paco.datecalculator.ui.theme.LocalDarkTheme
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.History
@@ -88,6 +89,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.paco.datecalculator.R
+import me.paco.datecalculator.data.AppLanguage
 import me.paco.datecalculator.data.HolidayRegion
 import me.paco.datecalculator.ui.components.DatePickerModal
 import me.paco.datecalculator.ui.components.HistoryOverlayDialog
@@ -107,6 +109,7 @@ import me.paco.datecalculator.ui.viewmodel.DateCalculatorUiState
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import me.paco.datecalculator.ui.viewmodel.EventRepeatMode
 import me.paco.datecalculator.util.DateCalculatorUtils
+import me.paco.datecalculator.util.LanguageUtils
 import me.paco.datecalculator.util.LunarCalendarUtils
 import me.paco.datecalculator.util.NotificationUtils
 import me.paco.datecalculator.util.ShareUtils
@@ -130,7 +133,8 @@ fun DateDiffScreen(
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalDarkTheme.current
+    val lang = uiState.appLanguage
 
     var showPickerForStart by remember { mutableStateOf(false) }
     var showPickerForEnd by remember { mutableStateOf(false) }
@@ -158,11 +162,11 @@ fun DateDiffScreen(
 
     var currentTargetEventName by remember { mutableStateOf("") }
 
-    // 多结果卡片推栈数据结构 (未固定的卡片顶替当前结果，固定的卡片不被顶掉，新卡片排在最前面)
+    // 多卡片推栈倒计时结果数据结构
     var resultCardList by remember { mutableStateOf<List<CountdownCardData>>(emptyList()) }
 
     fun addResultCard(eventName: String, targetDate: LocalDate) {
-        val name = eventName.ifBlank { "目标日期" }
+        val name = eventName.ifBlank { LanguageUtils.getString("target_date", lang) }
         val newCard = CountdownCardData(
             id = System.currentTimeMillis() + resultCardList.size,
             eventName = name,
@@ -179,10 +183,8 @@ fun DateDiffScreen(
         resultCardList = if (firstCard == null) {
             listOf(newCard)
         } else if (!isFirstCardPinned) {
-            // 未固定的时候：点击新的结果会顶替掉当前结果
             listOf(newCard) + resultCardList.drop(1).filterNot { it.eventName == name }
         } else {
-            // 固定后：当前结果不会被顶掉，新的结果卡片排在旧的前面 (最顶部)
             listOf(newCard) + resultCardList.filterNot { it.eventName == name }
         }
     }
@@ -195,7 +197,7 @@ fun DateDiffScreen(
             ?: uiState.endDate
     }
 
-    val reminderMessage = "距离 ${currentTargetEventName.ifBlank { "目标日期" }} ($effectiveEndDate) 还有"
+    val reminderMessage = "${LanguageUtils.getString("days_until_prefix", lang)} ${currentTargetEventName.ifBlank { LanguageUtils.getString("target_date", lang) }} ($effectiveEndDate) ${LanguageUtils.getString("days_until_suffix", lang)}"
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -203,12 +205,10 @@ fun DateDiffScreen(
         if (isGranted) {
             NotificationUtils.showCountdownNotification(
                 context = context,
-                title = "🎉 倒计时提醒已设置",
+                title = "🎉 Reminder",
                 message = reminderMessage
             )
-            Toast.makeText(context, "已成功发送系统通知提醒！", Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, "需要通知权限以发送应用倒计时弹出提醒", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Notification Set!", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -272,10 +272,10 @@ fun DateDiffScreen(
         val dialogBg = if (isDark) MaterialTheme.colorScheme.surface else NeumorphicBg
         AlertDialog(
             onDismissRequest = { showAddCustomDialog = false },
-            title = { Text("添加自定义倒数日", fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
+            title = { Text(LanguageUtils.getString("add_countdown", lang), fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("选择图标 Emoji", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Emoji Icon", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     val emojiOptions = listOf("🎂", "🎉", "✈️", "💍", "🎓", "🎮", "🚗", "🏠", "📚", "❤️", "🏆", "📌")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -285,7 +285,7 @@ fun DateDiffScreen(
                             val isSelected = selectedEmoji == emoji
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
                                     .background(if (isSelected) NeumorphicAccent else Color.Transparent)
                                     .clickable { selectedEmoji = emoji },
@@ -296,7 +296,7 @@ fun DateDiffScreen(
                         }
                     }
 
-                    Text("倒数日名称", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                    Text(LanguageUtils.getString("anniversary_name", lang), fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -315,7 +315,7 @@ fun DateDiffScreen(
                         )
                     }
 
-                    Text("目标日期", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                    Text(LanguageUtils.getString("target_date", lang), fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -327,16 +327,16 @@ fun DateDiffScreen(
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(DateCalculatorUtils.formatDate(customDateInput), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                        Text(DateCalculatorUtils.formatDate(customDateInput, lang), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
                     }
 
-                    Text("重复周期", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         EventRepeatMode.entries.forEach { mode ->
                             val isSel = selectedRepeatMode == mode
+                            val modeLabel = mode.getLocalizedName(lang)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -346,7 +346,7 @@ fun DateDiffScreen(
                                     .clickable { selectedRepeatMode = mode },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(mode.label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isSel) Color.White else NeumorphicTextPrimary)
+                                Text(modeLabel, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isSel) Color.White else NeumorphicTextPrimary)
                             }
                         }
                     }
@@ -356,30 +356,30 @@ fun DateDiffScreen(
                 TextButton(
                     onClick = {
                         if (customNameInput.isNotBlank()) {
+                            val fullName = "$selectedEmoji $customNameInput"
                             viewModel.addCustomEvent(
-                                name = customNameInput,
+                                name = fullName,
                                 targetDate = customDateInput,
                                 iconEmoji = selectedEmoji,
-                                repeatMode = selectedRepeatMode
+                                repeatMode = selectedRepeatMode,
+                                isPinned = true,
+                                context = context
                             )
-                            val fullName = "$selectedEmoji $customNameInput"
                             viewModel.updateEndDate(customDateInput)
                             currentTargetEventName = fullName
                             addResultCard(fullName, customDateInput)
 
                             showAddCustomDialog = false
                             customNameInput = ""
-                        } else {
-                            Toast.makeText(context, "请输入倒数日名称", Toast.LENGTH_SHORT).show()
                         }
                     }
                 ) {
-                    Text("添加保存", fontWeight = FontWeight.Bold, color = NeumorphicAccent)
+                    Text(LanguageUtils.getString("confirm", lang), fontWeight = FontWeight.Bold, color = NeumorphicAccent)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddCustomDialog = false }) {
-                    Text("取消", color = NeumorphicTextPrimary.copy(alpha = 0.7f))
+                    Text(LanguageUtils.getString("cancel", lang), color = NeumorphicTextPrimary.copy(alpha = 0.7f))
                 }
             },
             containerColor = dialogBg,
@@ -391,22 +391,21 @@ fun DateDiffScreen(
         val targetEvent = eventToDelete!!
         AlertDialog(
             onDismissRequest = { eventToDelete = null },
-            title = { Text("确认删除倒数日？", fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
-            text = { Text("确定要删除“${targetEvent.name}”吗？此操作无法撤销。", fontSize = 13.sp, color = NeumorphicTextPrimary) },
+            title = { Text(LanguageUtils.getString("confirm_delete_anniversary", lang), fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
+            text = { Text("${targetEvent.name}", fontSize = 13.sp, color = NeumorphicTextPrimary) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteCustomEvent(targetEvent)
+                        viewModel.deleteCustomEvent(targetEvent, context)
                         eventToDelete = null
-                        Toast.makeText(context, "已删除倒数日", Toast.LENGTH_SHORT).show()
                     }
                 ) {
-                    Text("确认删除", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    Text(LanguageUtils.getString("confirm_delete_btn", lang), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { eventToDelete = null }) {
-                    Text("取消", color = NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("cancel", lang), color = NeumorphicTextPrimary)
                 }
             },
             containerColor = if (isDark) MaterialTheme.colorScheme.surface else NeumorphicBg,
@@ -438,7 +437,7 @@ fun DateDiffScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "目标倒数日推算",
+                        text = LanguageUtils.getString("tab_countdown", lang),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = NeumorphicTextPrimary
@@ -457,7 +456,7 @@ fun DateDiffScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.History,
-                            contentDescription = "查看历史记录",
+                            contentDescription = LanguageUtils.getString("history_title", lang),
                             tint = NeumorphicAccent,
                             modifier = Modifier.size(16.dp)
                         )
@@ -474,7 +473,7 @@ fun DateDiffScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "打开设置",
+                            contentDescription = LanguageUtils.getString("settings_title", lang),
                             tint = NeumorphicAccent,
                             modifier = Modifier.size(16.dp)
                         )
@@ -484,22 +483,56 @@ fun DateDiffScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 置顶 / 固定倒数日展示区 (记忆保存至 SharedPreferences)
-            val pinnedEvents = uiState.customEvents.filter { it.isPinned }
+            // 预计算常用节假日列表
+            val base = uiState.baseDate
+            val rawPresets = when (uiState.holidayRegion) {
+                HolidayRegion.CHINA -> listOf(
+                    stringResource(R.string.preset_national_day) to calculateNextSolarDate(base, 10, 1),
+                    stringResource(R.string.preset_new_year) to calculateNextSolarDate(base, 1, 1),
+                    stringResource(R.string.preset_spring_festival) to calculateNextLunarDate(base, 1, 1),
+                    "🌿 清明节" to calculateNextSolarDate(base, 4, 4),
+                    "🛠️ 五一劳动节" to calculateNextSolarDate(base, 5, 1),
+                    stringResource(R.string.preset_dragon_boat) to calculateNextLunarDate(base, 5, 5),
+                    stringResource(R.string.preset_gaokao) to calculateNextSolarDate(base, 6, 7),
+                    "📚 中考" to calculateNextSolarDate(base, 6, 21),
+                    stringResource(R.string.preset_mid_autumn) to calculateNextLunarDate(base, 8, 15)
+                )
+                else -> listOf(
+                    stringResource(R.string.preset_new_year) to calculateNextSolarDate(base, 1, 1),
+                    stringResource(R.string.preset_national_day) to calculateNextSolarDate(base, 10, 1)
+                )
+            }
+
+            // 汇总全量置顶固定倒数日（包含联动同步的自定义事件与置顶的常用节假日）
+            val allPinnedCards = mutableListOf<Pair<CustomEventItem?, Pair<String, LocalDate>>>()
+
+            // 1. 自定义或同步建立的置顶事件
+            uiState.customEvents.filter { it.isPinned }.forEach { item ->
+                allPinnedCards.add(Pair(item, item.name to item.getNextUpcomingDate(uiState.baseDate)))
+            }
+
+            // 2. 常用节假日被置顶的事件
+            rawPresets.filter { (label, _) -> uiState.pinnedPresetHolidays.contains(label) }.forEach { (label, date) ->
+                val localizedName = LanguageUtils.getLocalizedHolidayName(label, lang)
+                if (allPinnedCards.none { it.second.first == localizedName || it.second.first == label }) {
+                    allPinnedCards.add(Pair(null, localizedName to date))
+                }
+            }
+
             val cardColorPalette = listOf(
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                Color(0xFFD1FAE5), // 翡翠绿
-                Color(0xFFFFEDD5), // 晚霞橘
-                Color(0xFFF3E8FF), // 极光紫
-                Color(0xFFFCE7F3)  // 樱花粉
+                Color(0xFFD1FAE5),
+                Color(0xFFFFEDD5),
+                Color(0xFFF3E8FF),
+                Color(0xFFFCE7F3)
             )
 
-            if (pinnedEvents.isNotEmpty()) {
-                Text("固定倒数日", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = NeumorphicAccent)
+            if (allPinnedCards.isNotEmpty()) {
+                Text(LanguageUtils.getString("fixed_countdown", lang), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = NeumorphicAccent)
                 Spacer(modifier = Modifier.height(6.dp))
 
-                pinnedEvents.forEachIndexed { pIdx, pinned ->
-                    val upcoming = pinned.getNextUpcomingDate(uiState.baseDate)
+                allPinnedCards.forEachIndexed { pIdx, (customItem, pair) ->
+                    val (pinnedName, upcoming) = pair
                     val diffDays = DateCalculatorUtils.naturalDaysBetween(uiState.baseDate, upcoming)
                     val cardBgColor = cardColorPalette[pIdx % cardColorPalette.size]
 
@@ -515,8 +548,8 @@ fun DateDiffScreen(
                             .clickable {
                                 targetCalendarType = 0
                                 viewModel.updateEndDate(upcoming)
-                                currentTargetEventName = pinned.name
-                                addResultCard(pinned.name, upcoming)
+                                currentTargetEventName = pinnedName
+                                addResultCard(pinnedName, upcoming)
                             }
                             .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
@@ -529,25 +562,30 @@ fun DateDiffScreen(
                                 Icon(imageVector = Icons.Default.PushPin, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Column {
-                                    Text(pinned.name, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = NeumorphicTextPrimary)
-                                    Text("目标: $upcoming", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.6f))
+                                    Text(pinnedName, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = NeumorphicTextPrimary)
+                                    Text("Target: ${DateCalculatorUtils.formatDate(upcoming, lang)}", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.6f))
                                 }
                             }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("还有 ", fontSize = 12.sp, color = NeumorphicTextPrimary)
-                                Text("${abs(diffDays)}", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = NeumorphicAccent)
-                                Text(" 天", fontSize = 12.sp, color = NeumorphicTextPrimary)
+                                Text("${abs(diffDays)} ${LanguageUtils.getString("days_unit", lang)}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = NeumorphicAccent)
 
                                 Spacer(modifier = Modifier.width(8.dp))
 
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "取消固定并删除",
+                                    contentDescription = "Unpin",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier
                                         .size(18.dp)
-                                        .clickable { viewModel.togglePinCustomEvent(pinned, context) }
+                                        .clickable {
+                                            if (customItem != null) {
+                                                viewModel.togglePinCustomEvent(customItem, context)
+                                            } else {
+                                                val rawLabel = rawPresets.firstOrNull { LanguageUtils.getLocalizedHolidayName(it.first, lang) == pinnedName }?.first ?: pinnedName
+                                                viewModel.togglePinPresetHoliday(rawLabel, context)
+                                            }
+                                        }
                                 )
                             }
                         }
@@ -557,19 +595,20 @@ fun DateDiffScreen(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            // 1. 起始日期 Header 与同行公历/农历开关 (同行优雅呈现)
+            // 1. 起始日期 Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("选择起始日期", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                Text(LanguageUtils.getString("select_start_date", lang), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
 
                 SolarLunarSwitch(
                     isSolar = (startCalendarType == 0),
                     onCalendarTypeChanged = { isSolar ->
                         startCalendarType = if (isSolar) 0 else 1
-                    }
+                    },
+                    language = lang
                 )
             }
 
@@ -599,14 +638,14 @@ fun DateDiffScreen(
                             )
                             Column {
                                 Text(
-                                    text = "选择起始日期 (公历)",
+                                    text = LanguageUtils.getString("base_date", lang),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
-                                val dateFormattedWithWeek = DateCalculatorUtils.formatDateWithWeek(uiState.baseDate)
+                                val dateFormattedWithWeek = DateCalculatorUtils.formatDateWithWeek(uiState.baseDate, lang)
                                 Text(
                                     text = dateFormattedWithWeek,
                                     fontSize = 16.sp,
@@ -618,153 +657,9 @@ fun DateDiffScreen(
 
                         Icon(
                             imageVector = Icons.Default.EditCalendar,
-                            contentDescription = "选择日期",
+                            contentDescription = "Select Date",
                             tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
                         )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
-                            .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
-                            .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Column {
-                            Text("起始年份 (农历)", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
-                            BasicTextField(
-                                value = startLunarYearInput,
-                                onValueChange = { newValue ->
-                                    if (newValue.isEmpty() || (newValue.length <= 4 && newValue.all { it.isDigit() })) {
-                                        startLunarYearInput = newValue
-                                        val y = newValue.toIntOrNull()
-                                        if (y != null) {
-                                            val solar = LunarCalendarUtils.lunarToSolar(y, startLunarMonth, startLunarDay, startIsLeapMonth)
-                                            if (solar != null) viewModel.updateBaseDate(solar)
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    var monthExpanded by remember { mutableStateOf(false) }
-                    Box(modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(58.dp)
-                                .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
-                                .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
-                                .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable { monthExpanded = true }
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("月份", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
-                                    Text(LunarCalendarUtils.getLunarMonthName(startLunarMonth), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
-                                }
-                                Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = NeumorphicAccent)
-                            }
-                        }
-
-                        NeumorphicCustomPopup(
-                            expanded = monthExpanded,
-                            onDismissRequest = { monthExpanded = false }
-                        ) {
-                            (1..12).forEach { m ->
-                                val isCurrent = (startLunarMonth == m)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isCurrent) NeumorphicAccent.copy(alpha = 0.12f) else Color.Transparent)
-                                        .clickable {
-                                            startLunarMonth = m
-                                            monthExpanded = false
-                                            val y = startLunarYearInput.toIntOrNull() ?: todayLunar.year
-                                            val solar = LunarCalendarUtils.lunarToSolar(y, m, startLunarDay, startIsLeapMonth)
-                                            if (solar != null) viewModel.updateBaseDate(solar)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Text(LunarCalendarUtils.getLunarMonthName(m), fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold, color = if (isCurrent) NeumorphicAccent else NeumorphicTextPrimary, fontSize = 14.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    var dayExpanded by remember { mutableStateOf(false) }
-                    Box(modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(58.dp)
-                                .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
-                                .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
-                                .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable { dayExpanded = true }
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("日期", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
-                                    Text(LunarCalendarUtils.getLunarDayName(startLunarDay), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
-                                }
-                                Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = NeumorphicAccent)
-                            }
-                        }
-
-                        NeumorphicCustomPopup(
-                            expanded = dayExpanded,
-                            onDismissRequest = { dayExpanded = false }
-                        ) {
-                            (1..30).forEach { d ->
-                                val isCurrent = (startLunarDay == d)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (isCurrent) NeumorphicAccent.copy(alpha = 0.12f) else Color.Transparent)
-                                        .clickable {
-                                            startLunarDay = d
-                                            dayExpanded = false
-                                            val y = startLunarYearInput.toIntOrNull() ?: todayLunar.year
-                                            val solar = LunarCalendarUtils.lunarToSolar(y, startLunarMonth, d, startIsLeapMonth)
-                                            if (solar != null) viewModel.updateBaseDate(solar)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                                ) {
-                                    Text(LunarCalendarUtils.getLunarDayName(d), fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold, color = if (isCurrent) NeumorphicAccent else NeumorphicTextPrimary, fontSize = 14.sp)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -788,7 +683,7 @@ fun DateDiffScreen(
                         .clickable { viewModel.updateBaseDate(today) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("今天", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (uiState.baseDate == today) Color.White else NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("today", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (uiState.baseDate == today) Color.White else NeumorphicTextPrimary)
                 }
 
                 val yesterday = today.minusDays(1)
@@ -802,7 +697,7 @@ fun DateDiffScreen(
                         .clickable { viewModel.updateBaseDate(yesterday) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("昨天", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (uiState.baseDate == yesterday) Color.White else NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("yesterday", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = if (uiState.baseDate == yesterday) Color.White else NeumorphicTextPrimary)
                 }
 
                 val plusOneWeek = uiState.baseDate.plusWeeks(1)
@@ -816,7 +711,7 @@ fun DateDiffScreen(
                         .clickable { viewModel.updateBaseDate(plusOneWeek) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("+1周", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("plus_1w", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicTextPrimary)
                 }
 
                 val minusOneWeek = uiState.baseDate.minusWeeks(1)
@@ -830,25 +725,26 @@ fun DateDiffScreen(
                         .clickable { viewModel.updateBaseDate(minusOneWeek) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("-1周", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("minus_1w", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicTextPrimary)
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 2. 目标日期 Header 与同行公历/农历开关 (同行优雅呈现)
+            // 2. 目标日期 Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("选择目标日期", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                Text(LanguageUtils.getString("select_target_date", lang), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
 
                 SolarLunarSwitch(
                     isSolar = (targetCalendarType == 0),
                     onCalendarTypeChanged = { isSolar ->
                         targetCalendarType = if (isSolar) 0 else 1
-                    }
+                    },
+                    language = lang
                 )
             }
 
@@ -858,166 +754,31 @@ fun DateDiffScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (targetCalendarType == 0) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(58.dp)
-                            .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
-                            .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
-                            .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
-                            .clip(RoundedCornerShape(18.dp))
-                            .clickable { showPickerForEnd = true }
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                tint = NeumorphicAccent,
-                                modifier = Modifier.padding(end = 8.dp)
-                            )
-                            Text(
-                                text = "目标日期: ${DateCalculatorUtils.formatDate(uiState.endDate)}",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NeumorphicTextPrimary
-                            )
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(58.dp)
-                                .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
-                                .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
-                                .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.CenterStart
-                        ) {
-                            Column {
-                                Text("年份", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
-                                BasicTextField(
-                                    value = targetLunarYearInput,
-                                    onValueChange = { newValue ->
-                                        if (newValue.isEmpty() || (newValue.length <= 4 && newValue.all { it.isDigit() })) {
-                                            targetLunarYearInput = newValue
-                                        }
-                                    },
-                                    singleLine = true,
-                                    textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-
-                        var monthExpanded by remember { mutableStateOf(false) }
-                        Box(modifier = Modifier.weight(1f)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(58.dp)
-                                    .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
-                                    .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
-                                    .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .clickable { monthExpanded = true }
-                                    .padding(horizontal = 10.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text("月份", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
-                                        Text(LunarCalendarUtils.getLunarMonthName(targetLunarMonth), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
-                                    }
-                                    Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = NeumorphicAccent)
-                                }
-                            }
-
-                            NeumorphicCustomPopup(
-                                expanded = monthExpanded,
-                                onDismissRequest = { monthExpanded = false }
-                            ) {
-                                (1..12).forEach { m ->
-                                    val isCurrent = (targetLunarMonth == m)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (isCurrent) NeumorphicAccent.copy(alpha = 0.12f) else Color.Transparent)
-                                            .clickable {
-                                                targetLunarMonth = m
-                                                monthExpanded = false
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    ) {
-                                        Text(LunarCalendarUtils.getLunarMonthName(m), fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold, color = if (isCurrent) NeumorphicAccent else NeumorphicTextPrimary, fontSize = 14.sp)
-                                    }
-                                }
-                            }
-                        }
-
-                        var dayExpanded by remember { mutableStateOf(false) }
-                        Box(modifier = Modifier.weight(1f)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(58.dp)
-                                    .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
-                                    .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
-                                    .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .clickable { dayExpanded = true }
-                                    .padding(horizontal = 10.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text("日期", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
-                                        Text(LunarCalendarUtils.getLunarDayName(targetLunarDay), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
-                                    }
-                                    Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null, tint = NeumorphicAccent)
-                                }
-                            }
-
-                            NeumorphicCustomPopup(
-                                expanded = dayExpanded,
-                                onDismissRequest = { dayExpanded = false }
-                            ) {
-                                (1..30).forEach { d ->
-                                    val isCurrent = (targetLunarDay == d)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (isCurrent) NeumorphicAccent.copy(alpha = 0.12f) else Color.Transparent)
-                                            .clickable {
-                                                targetLunarDay = d
-                                                dayExpanded = false
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                                    ) {
-                                        Text(LunarCalendarUtils.getLunarDayName(d), fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Bold, color = if (isCurrent) NeumorphicAccent else NeumorphicTextPrimary, fontSize = 14.sp)
-                                    }
-                                }
-                            }
-                        }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(58.dp)
+                        .neumorphicInset(shape = RoundedCornerShape(18.dp), elevation = 4.dp)
+                        .border(1.dp, NeumorphicAccent.copy(alpha = 0.25f), shape = RoundedCornerShape(18.dp))
+                        .background(NeumorphicBg, shape = RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { showPickerForEnd = true }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = null,
+                            tint = NeumorphicAccent,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Text(
+                            text = "${LanguageUtils.getString("target_date", lang)}: ${DateCalculatorUtils.formatDate(uiState.endDate, lang)}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NeumorphicTextPrimary
+                        )
                     }
                 }
 
@@ -1031,25 +792,8 @@ fun DateDiffScreen(
                         .background(Color(0xFFEF4444), shape = RoundedCornerShape(18.dp))
                         .clip(RoundedCornerShape(18.dp))
                         .clickable {
-                            val targetName = if (currentTargetEventName.isNotBlank()) currentTargetEventName else "目标日期"
+                            val targetName = if (currentTargetEventName.isNotBlank()) currentTargetEventName else LanguageUtils.getString("target_date", lang)
                             addResultCard(targetName, effectiveEndDate)
-
-                            val natDays = DateCalculatorUtils.naturalDaysBetween(uiState.baseDate, effectiveEndDate)
-                            val workDays = DateCalculatorUtils.workdaysBetween(
-                                uiState.baseDate, effectiveEndDate, uiState.weekendRule, uiState.enableChineseHolidays, uiState.holidayRegion, uiState.isCurrentWeekBigWeek, uiState.disableChinaShiftWorkdays
-                            )
-                            val title = "$targetName: 相差 ${abs(natDays)} 天 (${abs(workDays)} 工作日)"
-                            val detail = "${uiState.baseDate}  ➔  ${effectiveEndDate}"
-                            val regionTag = "${uiState.holidayRegion.flagEmoji} ${uiState.holidayRegion.nativeName}"
-
-                            viewModel.saveToHistory(
-                                category = "倒数日",
-                                title = title,
-                                detail = detail,
-                                regionTag = regionTag,
-                                resultDate = effectiveEndDate,
-                                resultDays = natDays
-                            )
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1059,34 +803,15 @@ fun DateDiffScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 3. 常用倒数日功能区 (快捷按键固定后只用 📌 图标标注，不另外生成按钮)
+            // 3. 常用倒数日功能区 (支持点击选中与长按固定置顶)
             Text(
-                text = "常用倒数日",
+                text = LanguageUtils.getString("common_countdown", lang),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = NeumorphicTextPrimary
             )
 
             Spacer(modifier = Modifier.height(8.dp))
-
-            val base = uiState.baseDate
-            val rawPresets = when (uiState.holidayRegion) {
-                HolidayRegion.CHINA -> listOf(
-                    stringResource(R.string.preset_national_day) to calculateNextSolarDate(base, 10, 1),
-                    stringResource(R.string.preset_new_year) to calculateNextSolarDate(base, 1, 1),
-                    stringResource(R.string.preset_spring_festival) to calculateNextLunarDate(base, 1, 1),
-                    "🌿 清明节" to calculateNextSolarDate(base, 4, 4),
-                    "🛠️ 五一劳动节" to calculateNextSolarDate(base, 5, 1),
-                    stringResource(R.string.preset_dragon_boat) to calculateNextLunarDate(base, 5, 5),
-                    stringResource(R.string.preset_gaokao) to calculateNextSolarDate(base, 6, 7),
-                    "📚 中考" to calculateNextSolarDate(base, 6, 21),
-                    stringResource(R.string.preset_mid_autumn) to calculateNextLunarDate(base, 8, 15)
-                )
-                else -> listOf(
-                    stringResource(R.string.preset_new_year) to calculateNextSolarDate(base, 1, 1),
-                    stringResource(R.string.preset_national_day) to calculateNextSolarDate(base, 10, 1)
-                )
-            }
 
             val presetCountdowns = rawPresets.filterNot { (label, _) ->
                 uiState.disabledPresetHolidays.contains(label)
@@ -1100,39 +825,23 @@ fun DateDiffScreen(
                 presetCountdowns.forEach { (label, targetDate) ->
                     val isPinned = uiState.pinnedPresetHolidays.contains(label)
                     val isSelected = resultCardList.firstOrNull()?.eventName == label
-                    val displayLabel = if (isPinned) "📌 $label" else label
+                    val localizedName = LanguageUtils.getLocalizedHolidayName(label, lang)
+                    val displayLabel = if (isPinned) "📌 $localizedName" else localizedName
 
                     Box(
-                        modifier = Modifier
-                            .combinedClickable(
-                                onClick = {
-                                    targetCalendarType = 0
-                                    viewModel.updateEndDate(targetDate)
-                                    currentTargetEventName = label
-                                    addResultCard(label, targetDate)
-
-                                    val natDays = DateCalculatorUtils.naturalDaysBetween(uiState.baseDate, targetDate)
-                                    val workDays = DateCalculatorUtils.workdaysBetween(
-                                        uiState.baseDate, targetDate, uiState.weekendRule, uiState.enableChineseHolidays, uiState.holidayRegion, uiState.isCurrentWeekBigWeek, uiState.disableChinaShiftWorkdays
-                                    )
-                                    val title = "$label: 相差 ${abs(natDays)} 天 (${abs(workDays)} 工作日)"
-                                    val detail = "${uiState.baseDate}  ➔  ${targetDate}"
-                                    val regionTag = "${uiState.holidayRegion.flagEmoji} ${uiState.holidayRegion.nativeName}"
-
-                                    viewModel.saveToHistory(
-                                        category = "倒数日",
-                                        title = title,
-                                        detail = detail,
-                                        regionTag = regionTag,
-                                        resultDate = targetDate,
-                                        resultDays = natDays
-                                    )
-                                },
-                                onLongClick = {
-                                    viewModel.togglePinPresetHoliday(label, context)
-                                    Toast.makeText(context, if (isPinned) "已取消固定 $label" else "已固定 $label", Toast.LENGTH_SHORT).show()
-                                }
-                            )
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                targetCalendarType = 0
+                                viewModel.updateEndDate(targetDate)
+                                currentTargetEventName = localizedName
+                                addResultCard(localizedName, targetDate)
+                            },
+                            onLongClick = {
+                                viewModel.togglePinPresetHoliday(label, context)
+                                val msg = if (isPinned) "Unpinned" else "Pinned!"
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        )
                     ) {
                         NeumorphicChip(
                             text = displayLabel,
@@ -1140,100 +849,11 @@ fun DateDiffScreen(
                             onClick = {
                                 targetCalendarType = 0
                                 viewModel.updateEndDate(targetDate)
-                                currentTargetEventName = label
-                                addResultCard(label, targetDate)
+                                currentTargetEventName = localizedName
+                                addResultCard(localizedName, targetDate)
                             },
                             modifier = Modifier.padding(vertical = 2.dp)
                         )
-                    }
-                }
-
-                uiState.customEvents.forEach { customEvent ->
-                    val effectiveTargetDate = customEvent.getNextUpcomingDate(uiState.baseDate)
-                    val isSelected = resultCardList.firstOrNull()?.eventName == customEvent.name
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val isPressed by interactionSource.collectIsPressedAsState()
-                    val scale by animateFloatAsState(
-                        targetValue = if (isPressed) 0.92f else 1.0f,
-                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                        label = "ChipPressScale"
-                    )
-
-                    val chipModifier = if (isSelected) {
-                        Modifier
-                            .neumorphicExtruded(shape = CircleShape, elevation = 4.dp)
-                            .background(NeumorphicAccent, shape = CircleShape)
-                    } else {
-                        Modifier
-                            .neumorphicExtruded(shape = CircleShape, elevation = 5.dp)
-                            .background(NeumorphicBg, shape = CircleShape)
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
-                            .then(chipModifier)
-                            .clip(CircleShape)
-                            .combinedClickable(
-                                interactionSource = interactionSource,
-                                indication = null,
-                                onClick = {
-                                    targetCalendarType = 0
-                                    viewModel.updateEndDate(effectiveTargetDate)
-                                    currentTargetEventName = customEvent.name
-                                    addResultCard(customEvent.name, effectiveTargetDate)
-
-                                    val natDays = DateCalculatorUtils.naturalDaysBetween(uiState.baseDate, effectiveTargetDate)
-                                    val workDays = DateCalculatorUtils.workdaysBetween(
-                                        uiState.baseDate, effectiveTargetDate, uiState.weekendRule, uiState.enableChineseHolidays, uiState.holidayRegion, uiState.isCurrentWeekBigWeek, uiState.disableChinaShiftWorkdays
-                                    )
-                                    val title = "${customEvent.name}: 相差 ${abs(natDays)} 天 (${abs(workDays)} 工作日)"
-                                    val detail = "${uiState.baseDate}  ➔  ${effectiveTargetDate}"
-                                    val regionTag = "${uiState.holidayRegion.flagEmoji} ${uiState.holidayRegion.nativeName}"
-
-                                    viewModel.saveToHistory(
-                                        category = "倒数日",
-                                        title = title,
-                                        detail = detail,
-                                        regionTag = regionTag,
-                                        resultDate = effectiveTargetDate,
-                                        resultDays = natDays
-                                    )
-                                },
-                                onLongClick = {
-                                    viewModel.togglePinCustomEvent(customEvent, context)
-                                    Toast.makeText(context, if (customEvent.isPinned) "已取消固定" else "已固定倒数日", Toast.LENGTH_SHORT).show()
-                                }
-                            )
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (customEvent.isPinned) {
-                                Icon(imageVector = Icons.Default.PushPin, contentDescription = "已固定", tint = if (isSelected) Color.White else NeumorphicAccent, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                            }
-
-                            Text(
-                                text = customEvent.name,
-                                color = if (isSelected) Color.White else NeumorphicTextPrimary,
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "删除",
-                                tint = if (isSelected) Color.White.copy(alpha = 0.8f) else NeumorphicTextPrimary.copy(alpha = 0.6f),
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clickable { eventToDelete = customEvent }
-                            )
-                        }
                     }
                 }
 
@@ -1250,14 +870,14 @@ fun DateDiffScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("自定义", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicAccent)
+                        Text(LanguageUtils.getString("custom_btn", lang), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = NeumorphicAccent)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 4. 多卡片推栈倒计时结果展示层 (精准重构放置在“常用倒数日”快捷图标正下方!)
+            // 4. 多卡片推栈倒计时结果展示层 (纯图标固定按钮，无文字)
             if (resultCardList.isNotEmpty()) {
                 resultCardList.forEachIndexed { cardIdx, cardData ->
                     val natDays = DateCalculatorUtils.naturalDaysBetween(cardData.baseDate, cardData.targetDate)
@@ -1265,8 +885,7 @@ fun DateDiffScreen(
                         cardData.baseDate, cardData.targetDate, uiState.weekendRule, uiState.enableChineseHolidays, uiState.holidayRegion, uiState.isCurrentWeekBigWeek, uiState.disableChinaShiftWorkdays
                     )
                     val isPast = cardData.targetDate.isBefore(cardData.baseDate)
-                    val cardIsPinned = uiState.customEvents.any { (it.name == cardData.eventName || it.name.contains(cardData.eventName)) && it.isPinned } ||
-                                       uiState.pinnedPresetHolidays.contains(cardData.eventName)
+                    val isCardPinned = uiState.pinnedPresetHolidays.contains(cardData.eventName) || uiState.customEvents.any { (it.name == cardData.eventName || it.name.contains(cardData.eventName)) && it.isPinned }
 
                     val resultCardShape = RoundedCornerShape(22.dp)
                     Box(
@@ -1299,24 +918,39 @@ fun DateDiffScreen(
                                     )
                                 }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    // 固定按键 (📌 状态变更与内存持久化)
-                                    Icon(
-                                        imageVector = Icons.Default.PushPin,
-                                        contentDescription = if (cardIsPinned) "取消固定" else "固定倒数日",
-                                        tint = if (cardIsPinned) NeumorphicAccent else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.4f),
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
                                         modifier = Modifier
-                                            .size(20.dp)
+                                            .size(28.dp)
+                                            .neumorphicExtruded(shape = CircleShape, elevation = 3.dp)
+                                            .background(if (isCardPinned) NeumorphicAccent else NeumorphicBg, shape = CircleShape)
+                                            .clip(CircleShape)
                                             .clickable {
-                                                viewModel.togglePinPresetHoliday(cardData.eventName, context)
-                                                Toast.makeText(context, if (cardIsPinned) "已取消固定" else "已固定倒数日", Toast.LENGTH_SHORT).show()
-                                            }
-                                    )
+                                                val fullName = cardData.eventName
+                                                val foundCustom = uiState.customEvents.find { it.name == fullName || it.name.contains(cardData.eventName) }
+                                                if (foundCustom != null) {
+                                                    viewModel.togglePinCustomEvent(foundCustom, context)
+                                                } else {
+                                                    viewModel.togglePinPresetHoliday(fullName, context)
+                                                }
+                                                val msg = if (isCardPinned) "Unpinned" else "Pinned!"
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PushPin,
+                                            contentDescription = "Pin",
+                                            tint = if (isCardPinned) Color.White else NeumorphicAccent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
 
-                                    // 关闭删除该卡片
+                                    Spacer(modifier = Modifier.width(8.dp))
+
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "关闭卡片",
+                                        contentDescription = "Close",
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.5f),
                                         modifier = Modifier
                                             .size(20.dp)
@@ -1330,7 +964,7 @@ fun DateDiffScreen(
                             Spacer(modifier = Modifier.height(10.dp))
 
                             Text(
-                                text = "${abs(natDays)} 天",
+                                text = "${abs(natDays)} ${LanguageUtils.getString("days_unit", lang)}",
                                 fontSize = 34.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1343,7 +977,7 @@ fun DateDiffScreen(
                                 shape = CircleShape,
                                 label = {
                                     Text(
-                                        text = if (isPast) "已过去 ${abs(natDays)} 天" else "相当于 ${abs(workDays)} 工作日",
+                                        text = if (isPast) "Passed ${abs(natDays)} days" else "≈ ${abs(workDays)} ${LanguageUtils.getString("workday", lang)}",
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -1352,58 +986,10 @@ fun DateDiffScreen(
                             Spacer(modifier = Modifier.height(8.dp))
 
                             Text(
-                                text = "起始: ${cardData.baseDate}  ➔  目标: ${cardData.targetDate}",
+                                text = "${LanguageUtils.getString("base_date", lang)}: ${DateCalculatorUtils.formatDate(cardData.baseDate, lang)}  ➔  ${LanguageUtils.getString("target_date", lang)}: ${DateCalculatorUtils.formatDate(cardData.targetDate, lang)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                NeumorphicIconButton(
-                                    icon = Icons.Default.NotificationsActive,
-                                    onClick = {
-                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    },
-                                    contentDescription = "提醒",
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                NeumorphicIconButton(
-                                    icon = Icons.Default.Alarm,
-                                    onClick = {
-                                        NotificationUtils.openSystemClockAlarm(context)
-                                        Toast.makeText(context, "正在跳转系统闹钟设置...", Toast.LENGTH_SHORT).show()
-                                    },
-                                    contentDescription = "闹钟",
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                NeumorphicIconButton(
-                                    icon = Icons.Default.ContentCopy,
-                                    onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        val clip = ClipData.newPlainText("CountdownResult", "距离 ${cardData.eventName} (${cardData.targetDate}) 还有 ${abs(natDays)} 天 (${abs(workDays)} 工作日)")
-                                        clipboard.setPrimaryClip(clip)
-                                        Toast.makeText(context, "倒数日计算结果已复制！", Toast.LENGTH_SHORT).show()
-                                    },
-                                    contentDescription = "复制",
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                NeumorphicIconButton(
-                                    icon = Icons.Default.Share,
-                                    onClick = {
-                                        val shareText = "【倒数日分享】\n距离 ${cardData.eventName} (${cardData.targetDate})\n还有 ${abs(natDays)} 天 (${abs(workDays)} 工作日)\n基准起点: ${cardData.baseDate}"
-                                        ShareUtils.shareText(context, "倒数日分享", shareText)
-                                    },
-                                    contentDescription = "分享",
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
                         }
                     }
                 }

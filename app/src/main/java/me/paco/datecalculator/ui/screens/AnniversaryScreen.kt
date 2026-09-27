@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.paco.datecalculator.data.AnniversaryItem
+import me.paco.datecalculator.data.AppLanguage
 import me.paco.datecalculator.ui.components.DatePickerModal
 import me.paco.datecalculator.ui.components.HistoryOverlayDialog
 import me.paco.datecalculator.ui.components.NeumorphicAccent
@@ -81,6 +82,7 @@ import me.paco.datecalculator.ui.components.neumorphicInset
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorUiState
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import me.paco.datecalculator.util.DateCalculatorUtils
+import me.paco.datecalculator.util.LanguageUtils
 import me.paco.datecalculator.util.LocationUtils
 import me.paco.datecalculator.util.ShareUtils
 import me.paco.datecalculator.util.WeatherUtils
@@ -99,6 +101,7 @@ fun AnniversaryScreen(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val isDark = LocalDarkTheme.current
+    val lang = uiState.appLanguage
 
     var showHistoryDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -112,11 +115,11 @@ fun AnniversaryScreen(
     var remarkInput by remember { mutableStateOf("") }
     var linkToCountdown by remember { mutableStateOf(true) } // 是否自动联动与固定到倒数日
 
-    // 📍 纪念日打卡 Dialog 状态
+    // 纪念日打卡 Dialog 状态
     var showCheckInDialog by remember { mutableStateOf(false) }
     var checkInTitleInput by remember { mutableStateOf("") }
     var checkInNoteInput by remember { mutableStateOf("") }
-    var checkInEmoji by remember { mutableStateOf("📍") }
+    var checkInEmoji by remember { mutableStateOf("❤️") }
 
     var itemToDelete by remember { mutableStateOf<AnniversaryItem?>(null) }
 
@@ -152,12 +155,40 @@ fun AnniversaryScreen(
     // 常规添加纪念日 Dialog (支持图标选择，参考自定义倒数日界面)
     if (showAddDialog) {
         val dialogBg = if (isDark) MaterialTheme.colorScheme.surface else NeumorphicBg
+        val selectEmojiLabel = when (lang) {
+            AppLanguage.ENGLISH -> "Select Emoji"
+            AppLanguage.JAPANESE -> "アイコン選択"
+            AppLanguage.KOREAN -> "아이콘 선택"
+            AppLanguage.TRADITIONAL_CHINESE -> "選擇圖標 Emoji"
+            else -> "选择图标 Emoji"
+        }
+        val remarkLabel = when (lang) {
+            AppLanguage.ENGLISH -> "Notes & Remarks"
+            AppLanguage.JAPANESE -> "メモ"
+            AppLanguage.KOREAN -> "메모"
+            AppLanguage.TRADITIONAL_CHINESE -> "備註與想說的話"
+            else -> "备注与想说的话"
+        }
+        val syncLabel = when (lang) {
+            AppLanguage.ENGLISH -> "Pin & Sync to Countdown"
+            AppLanguage.JAPANESE -> "カウントダウンに固定同期"
+            AppLanguage.KOREAN -> "디데이에 고정 동기화"
+            AppLanguage.TRADITIONAL_CHINESE -> "聯動固定到自定義紀念日與倒數日"
+            else -> "联动固定到自定义纪念日与倒数日"
+        }
+
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("添加重要纪念日", fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(LanguageUtils.getString("anniversary_dialog_title", lang), fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("选择图标 Emoji", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                    Text(selectEmojiLabel, fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     val emojiOptions = listOf("❤️", "💍", "🎂", "🎉", "✈️", "🎓", "🎮", "🚗", "🏠", "📚", "🏆", "📌")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -178,7 +209,7 @@ fun AnniversaryScreen(
                         }
                     }
 
-                    Text("纪念日名称", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                    Text(LanguageUtils.getString("anniversary_name", lang), fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -197,7 +228,7 @@ fun AnniversaryScreen(
                         )
                     }
 
-                    Text("纪念日日期", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                    Text(LanguageUtils.getString("anniversary_date", lang), fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -209,10 +240,10 @@ fun AnniversaryScreen(
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(DateCalculatorUtils.formatDate(dateInput), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                        Text(DateCalculatorUtils.formatDate(dateInput, lang), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
                     }
 
-                    Text("备注与想说的话", fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                    Text(remarkLabel, fontSize = 12.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -236,7 +267,7 @@ fun AnniversaryScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("联动固定到自定义纪念日与倒数日", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                        Text(syncLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
                         Switch(
                             checked = linkToCountdown,
                             onCheckedChange = { linkToCountdown = it },
@@ -258,29 +289,27 @@ fun AnniversaryScreen(
                             )
                             viewModel.addAnniversary(newItem, context)
 
-                            // 100% 自动联动添加至自定义纪念日/倒数日快捷按钮
                             val fullName = "$selectedEmoji $titleInput"
                             viewModel.addCustomEvent(
                                 name = fullName,
                                 targetDate = dateInput,
-                                iconEmoji = selectedEmoji
+                                iconEmoji = selectedEmoji,
+                                isPinned = linkToCountdown,
+                                context = context
                             )
 
-                            Toast.makeText(context, "纪念日保存成功，已同步联动至自定义纪念日！", Toast.LENGTH_SHORT).show()
                             showAddDialog = false
                             titleInput = ""
                             remarkInput = ""
-                        } else {
-                            Toast.makeText(context, "请输入纪念日名称", Toast.LENGTH_SHORT).show()
                         }
                     }
                 ) {
-                    Text("保存纪念日", fontWeight = FontWeight.Bold, color = NeumorphicAccent)
+                    Text(LanguageUtils.getString("save_anniversary", lang), fontWeight = FontWeight.Bold, color = NeumorphicAccent)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddDialog = false }) {
-                    Text("取消", color = NeumorphicTextPrimary.copy(alpha = 0.7f))
+                    Text(LanguageUtils.getString("cancel", lang), color = NeumorphicTextPrimary.copy(alpha = 0.7f))
                 }
             },
             containerColor = dialogBg,
@@ -288,7 +317,7 @@ fun AnniversaryScreen(
         )
     }
 
-    // 📍 精准打卡 Dialog (更名：“打卡”，自动保存并联动至自定义纪念日/倒数日)
+    // 精准打卡 Dialog
     if (showCheckInDialog) {
         val dialogBg = if (isDark) MaterialTheme.colorScheme.surface else NeumorphicBg
         val currentCity = uiState.currentCityName
@@ -301,7 +330,7 @@ fun AnniversaryScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(imageVector = Icons.Default.LocationOn, contentDescription = null, tint = NeumorphicAccent, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("精准打卡", fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("check_in_dialog_title", lang), fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
                 }
             },
             text = {
@@ -314,9 +343,10 @@ fun AnniversaryScreen(
                             .padding(10.dp)
                     ) {
                         Column {
-                            Text("📍 定位地点: $currentCity", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
-                            Text("🌐 GPS 经纬度: (${coords.first}, ${coords.second})", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.7f))
-                            Text("⏰ 打卡时刻: $nowTimeStr", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
+                            val localizedCity = LanguageUtils.getLocalizedCityName(currentCity, lang)
+                            Text("定位地点: $localizedCity", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                            Text("GPS 经纬度: (${coords.first}, ${coords.second})", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.7f))
+                            Text("打卡时刻: $nowTimeStr", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -353,7 +383,7 @@ fun AnniversaryScreen(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         if (checkInNoteInput.isEmpty()) {
-                            Text("例如: 在深圳湾公园看海，天气晴朗...", fontSize = 12.sp, color = NeumorphicTextPrimary.copy(alpha = 0.5f))
+                            Text("例如: 看海，天气晴朗...", fontSize = 12.sp, color = NeumorphicTextPrimary.copy(alpha = 0.5f))
                         }
                         BasicTextField(
                             value = checkInNoteInput,
@@ -367,7 +397,7 @@ fun AnniversaryScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val title = checkInTitleInput.ifBlank { "打卡" }
+                        val title = checkInTitleInput.ifBlank { LanguageUtils.getString("check_in", lang) }
                         val checkInItem = AnniversaryItem(
                             title = title,
                             date = LocalDate.now(),
@@ -386,21 +416,23 @@ fun AnniversaryScreen(
                         viewModel.addCustomEvent(
                             name = "$checkInEmoji $title",
                             targetDate = LocalDate.now(),
-                            iconEmoji = checkInEmoji
+                            iconEmoji = checkInEmoji,
+                            isPinned = true,
+                            context = context
                         )
 
-                        Toast.makeText(context, "🎉 打卡成功！已自动联动至自定义纪念日", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "🎉 Saved!", Toast.LENGTH_SHORT).show()
                         showCheckInDialog = false
                         checkInTitleInput = ""
                         checkInNoteInput = ""
                     }
                 ) {
-                    Text("立即打卡", fontWeight = FontWeight.ExtraBold, color = NeumorphicAccent)
+                    Text(LanguageUtils.getString("confirm", lang), fontWeight = FontWeight.ExtraBold, color = NeumorphicAccent)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCheckInDialog = false }) {
-                    Text("取消", color = NeumorphicTextPrimary.copy(alpha = 0.7f))
+                    Text(LanguageUtils.getString("cancel", lang), color = NeumorphicTextPrimary.copy(alpha = 0.7f))
                 }
             },
             containerColor = dialogBg,
@@ -412,22 +444,22 @@ fun AnniversaryScreen(
         val target = itemToDelete!!
         AlertDialog(
             onDismissRequest = { itemToDelete = null },
-            title = { Text("确认删除纪念日？", fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
-            text = { Text("确定要删除“${target.title}”卡片吗？该页面所有历史卡片均在列表保存。", fontSize = 13.sp, color = NeumorphicTextPrimary) },
+            title = { Text(LanguageUtils.getString("confirm_delete_anniversary", lang), fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary) },
+            text = { Text("${target.title}", fontSize = 13.sp, color = NeumorphicTextPrimary) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         viewModel.deleteAnniversary(target.id, context)
                         itemToDelete = null
-                        Toast.makeText(context, "已删除纪念日卡片", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Deleted", Toast.LENGTH_SHORT).show()
                     }
                 ) {
-                    Text("确认删除", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    Text(LanguageUtils.getString("confirm_delete_btn", lang), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { itemToDelete = null }) {
-                    Text("取消", color = NeumorphicTextPrimary)
+                    Text(LanguageUtils.getString("cancel", lang), color = NeumorphicTextPrimary)
                 }
             },
             containerColor = if (isDark) MaterialTheme.colorScheme.surface else NeumorphicBg,
@@ -459,7 +491,7 @@ fun AnniversaryScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "重要纪念日 (${uiState.anniversaryList.size}/999)",
+                        text = "${LanguageUtils.getString("tab_anniversary", lang)} (${uiState.anniversaryList.size})",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = NeumorphicTextPrimary
@@ -478,7 +510,7 @@ fun AnniversaryScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.History,
-                            contentDescription = "查看历史记录",
+                            contentDescription = LanguageUtils.getString("history_title", lang),
                             tint = NeumorphicAccent,
                             modifier = Modifier.size(16.dp)
                         )
@@ -495,7 +527,7 @@ fun AnniversaryScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "打开设置",
+                            contentDescription = LanguageUtils.getString("settings_title", lang),
                             tint = NeumorphicAccent,
                             modifier = Modifier.size(16.dp)
                         )
@@ -505,7 +537,7 @@ fun AnniversaryScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 两个高光按键：📍 打卡 与 ➕ 添加纪念日
+            // 两个高光按键：打卡 与 新增纪念日 (使用 Material Vector 图标, 移除文字中的 Emoji)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -523,7 +555,7 @@ fun AnniversaryScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("📍 打卡", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 13.sp)
+                        Text(LanguageUtils.getString("check_in", lang), fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 13.5.sp)
                     }
                 }
 
@@ -540,16 +572,19 @@ fun AnniversaryScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("添加纪念日", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 13.sp)
+                        Text(LanguageUtils.getString("add_anniversary", lang), fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 13.5.sp)
                     }
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // 全量纪念日与打卡结果展示列表 (包含所有历史结果，不同步历史记录表，无记录卡片带 3D 边框)
+            // 全量纪念日与打卡结果展示列表
             if (uiState.anniversaryList.isEmpty()) {
                 val emptyCardShape = RoundedCornerShape(20.dp)
+                val emptyTitle = LanguageUtils.getString("no_anniversary_record", lang)
+                val emptyDesc = LanguageUtils.getString("add_anniversary_hint", lang)
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -563,9 +598,9 @@ fun AnniversaryScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("❤️ 暂无记录的重要纪念日", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                        Text(emptyTitle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("点击上方“添加纪念日”或“📍 打卡”保存美好时刻", fontSize = 12.sp, color = NeumorphicTextPrimary.copy(alpha = 0.6f))
+                        Text(emptyDesc, fontSize = 12.sp, color = NeumorphicTextPrimary.copy(alpha = 0.6f))
                     }
                 }
             } else {
@@ -594,7 +629,7 @@ fun AnniversaryScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column {
                                         Text(item.title, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = NeumorphicTextPrimary)
-                                        Text("日期: ${item.date}", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.6f))
+                                        Text("${DateCalculatorUtils.formatDate(item.date, lang)}", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.6f))
                                     }
                                 }
 
@@ -606,115 +641,76 @@ fun AnniversaryScreen(
                                                 .background(Color(0xFFEC4899).copy(alpha = 0.15f))
                                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                                         ) {
-                                            Text("📍打卡精选", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEC4899))
+                                            Text(LanguageUtils.getString("check_in", lang), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEC4899))
                                         }
                                         Spacer(modifier = Modifier.width(6.dp))
                                     }
 
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "删除卡片",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f),
                                         modifier = Modifier
                                             .size(18.dp)
-                                            .clickable { itemToDelete = item }
+                                            .clickable {
+                                                itemToDelete = item
+                                            }
                                     )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // 天数数字大字展示
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                Column {
-                                    Text(
-                                        text = if (elapsedDays >= 0) "已陪伴过去" else "距离即将到来",
-                                        fontSize = 11.sp,
-                                        color = NeumorphicTextPrimary.copy(alpha = 0.65f)
-                                    )
-                                    Row(verticalAlignment = Alignment.Bottom) {
-                                        Text(
-                                            text = "${abs(elapsedDays)}",
-                                            fontSize = 32.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (item.isCheckIn) Color(0xFFEC4899) else NeumorphicAccent
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("天", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                            if (item.isCheckIn) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(NeumorphicSunkenBg)
+                                        .padding(10.dp)
+                                ) {
+                                    Column {
+                                        if (item.locationName.isNotEmpty()) {
+                                            val locCity = LanguageUtils.getLocalizedCityName(item.locationName, lang)
+                                            Text("地点: $locCity", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
+                                        }
+                                        if (item.checkInTimeStr.isNotEmpty()) {
+                                            Text("时刻: ${item.checkInTimeStr}", fontSize = 11.sp, color = NeumorphicAccent)
+                                        }
+                                        if (item.remark.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text("记录: ${item.remark}", fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.8f))
+                                        }
                                     }
                                 }
-
-                                val upcoming = item.getNextUpcomingDate(LocalDate.now())
-                                val nextDays = DateCalculatorUtils.naturalDaysBetween(LocalDate.now(), upcoming)
-                                SuggestionChip(
-                                    onClick = {},
-                                    shape = CircleShape,
-                                    label = { Text("下个周年还剩 $nextDays 天", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                                )
-                            }
-
-                            // 打卡专用元数据展示 (地点 + 经纬度 + 打卡时间 + 备注)
-                            if (item.isCheckIn || item.locationName.isNotEmpty() || item.remark.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                HorizontalDivider(color = NeumorphicTextPrimary.copy(alpha = 0.1f))
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                if (item.locationName.isNotEmpty()) {
-                                    val coordsText = if (item.latitude != null && item.longitude != null) " (${item.latitude}, ${item.longitude})" else ""
-                                    Text("📍 地点: ${item.locationName}$coordsText", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = NeumorphicTextPrimary)
-                                }
-
-                                if (item.checkInTimeStr.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text("⏰ 打卡时刻: ${item.checkInTimeStr}", fontSize = 11.sp, color = NeumorphicAccent, fontWeight = FontWeight.Bold)
-                                }
-
-                                if (item.remark.isNotEmpty()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text("📝 记录: ${item.remark}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = NeumorphicTextPrimary.copy(alpha = 0.85f))
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // 复制与分享按钮
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                NeumorphicIconButton(
-                                    icon = Icons.Default.Share,
-                                    contentDescription = "分享纪念日",
-                                    onClick = {
-                                        val shareText = "【重要纪念日分享】\n${item.iconEmoji} ${item.title}\n起点日期: ${item.date}\n已陪伴过去: ${abs(elapsedDays)} 天\n${if (item.locationName.isNotEmpty()) "📍 打卡地点: ${item.locationName}\n" else ""}${if (item.remark.isNotEmpty()) "📝 记录: ${item.remark}" else ""}"
-                                        ShareUtils.shareText(context, "纪念日卡片", shareText)
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(LanguageUtils.getString("days_passed", lang), fontSize = 11.sp, color = NeumorphicTextPrimary.copy(alpha = 0.6f))
+                                        Text("${abs(elapsedDays)} ${LanguageUtils.getString("days_unit", lang)}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = NeumorphicAccent)
                                     }
-                                )
 
-                                Spacer(modifier = Modifier.width(10.dp))
+                                    val upcoming = item.getNextUpcomingDate(LocalDate.now())
+                                    val remains = DateCalculatorUtils.naturalDaysBetween(LocalDate.now(), upcoming)
 
-                                NeumorphicIconButton(
-                                    icon = Icons.Default.ContentCopy,
-                                    contentDescription = "复制纪念日信息",
-                                    onClick = {
-                                        val copyText = "${item.iconEmoji} ${item.title}: ${item.date} (已过去 ${abs(elapsedDays)} 天) ${if (item.remark.isNotEmpty()) "| ${item.remark}" else ""}"
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("AnniversaryItem", copyText))
-                                        Toast.makeText(context, "纪念日信息已复制！", Toast.LENGTH_SHORT).show()
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(NeumorphicAccent.copy(alpha = 0.12f))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Text("${LanguageUtils.getString("next_anniversary_remains", lang)} $remains ${LanguageUtils.getString("days_unit", lang)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = NeumorphicAccent)
                                     }
-                                )
+                                }
                             }
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

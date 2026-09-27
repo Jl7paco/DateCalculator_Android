@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.paco.datecalculator.data.AnniversaryItem
+import me.paco.datecalculator.data.AppLanguage
 import me.paco.datecalculator.data.CalculationStage
 import me.paco.datecalculator.data.CalculationType
 import me.paco.datecalculator.data.DarkThemeMode
@@ -24,6 +25,7 @@ import me.paco.datecalculator.data.ThemeColorPreset
 import me.paco.datecalculator.data.WeekendRule
 import me.paco.datecalculator.util.DailyWeather
 import me.paco.datecalculator.util.DateCalculatorUtils
+import me.paco.datecalculator.util.LanguageUtils
 import me.paco.datecalculator.util.LocationUtils
 import me.paco.datecalculator.util.PreferenceUtils
 import me.paco.datecalculator.util.WeatherUtils
@@ -35,7 +37,28 @@ enum class EventRepeatMode(val label: String) {
     NONE("不重复"),
     WEEKLY("每周"),
     MONTHLY("每月"),
-    YEARLY("每年")
+    YEARLY("每年");
+
+    fun getLocalizedName(language: AppLanguage): String {
+        return when (language.getEffectiveLanguage()) {
+            AppLanguage.SIMPLIFIED_CHINESE -> label
+            AppLanguage.TRADITIONAL_CHINESE -> when (this) {
+                NONE -> "不重複"; WEEKLY -> "每周"; MONTHLY -> "每月"; YEARLY -> "每年"
+            }
+            AppLanguage.ENGLISH -> when (this) {
+                NONE -> "None"; WEEKLY -> "Weekly"; MONTHLY -> "Monthly"; YEARLY -> "Yearly"
+            }
+            AppLanguage.JAPANESE -> when (this) {
+                NONE -> "なし"; WEEKLY -> "毎週"; MONTHLY -> "毎月"; YEARLY -> "毎年"
+            }
+            AppLanguage.KOREAN -> when (this) {
+                NONE -> "없음"; WEEKLY -> "매주"; MONTHLY -> "매월"; YEARLY -> "매년"
+            }
+            else -> when (this) {
+                NONE -> "None"; WEEKLY -> "Weekly"; MONTHLY -> "Monthly"; YEARLY -> "Yearly"
+            }
+        }
+    }
 }
 
 enum class CalcSubMode(val label: String) {
@@ -107,8 +130,8 @@ data class DateCalculatorUiState(
     val isMultiStageExtensionEnabled: Boolean = false,
     val multiStagePlanTitle: String = "",
     val stages: List<CalculationStage> = listOf(
-        CalculationStage(type = CalculationType.ADD, daysInput = "", remark = "第一段时间"),
-        CalculationStage(type = CalculationType.ADD, daysInput = "", remark = "第二段时间")
+        CalculationStage(type = CalculationType.ADD, daysInput = "", remark = ""),
+        CalculationStage(type = CalculationType.ADD, daysInput = "", remark = "")
     ),
     val showResult: Boolean = false,
     val historyList: List<HistoryItem> = emptyList(),
@@ -116,10 +139,11 @@ data class DateCalculatorUiState(
     val anniversaryList: List<AnniversaryItem> = emptyList(),
     val fireworksTrigger: Int = 0,
 
-    // V3.0 新增状态
+    // V3.0 新增状态 (新增：SYSTEM跟随系统作为默认值)
     val themePreset: ThemeColorPreset = ThemeColorPreset.SYSTEM,
     val customPrimaryColorHex: Long = 0xFF2563EB,
     val darkThemeMode: DarkThemeMode = DarkThemeMode.SYSTEM,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val homeConfig: HomeConfig = HomeConfig(),
     val selectedBirthDate: LocalDate = LocalDate.of(2000, 1, 1),
     val currentCityName: String = "北京市",
@@ -140,12 +164,14 @@ class DateCalculatorViewModel : ViewModel() {
         val themePreset = PreferenceUtils.getThemePreset(context)
         val customColor = PreferenceUtils.getCustomPrimaryColor(context)
         val darkThemeMode = PreferenceUtils.getDarkThemeMode(context)
+        val appLanguage = PreferenceUtils.getAppLanguage(context)
         val homeConfig = PreferenceUtils.getHomeConfig(context)
         val savedPinnedSet = PreferenceUtils.getPinnedEvents(context)
         val savedAnniversaries = PreferenceUtils.getAnniversaries(context)
+        val savedCustomEvents = PreferenceUtils.getCustomEvents(context)
 
-        val updatedCustomEvents = if (savedPinnedSet.isNotEmpty()) {
-            _uiState.value.customEvents.map { event ->
+        val updatedCustomEvents = if (savedCustomEvents.isNotEmpty()) {
+            savedCustomEvents.map { event ->
                 if (savedPinnedSet.contains(event.name)) event.copy(isPinned = true) else event
             }
         } else _uiState.value.customEvents
@@ -159,6 +185,7 @@ class DateCalculatorViewModel : ViewModel() {
             themePreset = themePreset,
             customPrimaryColorHex = customColor,
             darkThemeMode = darkThemeMode,
+            appLanguage = appLanguage,
             homeConfig = homeConfig,
             pinnedPresetHolidays = savedPinnedSet,
             customEvents = updatedCustomEvents,
@@ -174,7 +201,7 @@ class DateCalculatorViewModel : ViewModel() {
     fun addAnniversary(item: AnniversaryItem, context: Context) {
         val current = _uiState.value.anniversaryList
         if (current.size >= 999) {
-            Toast.makeText(context, "重要纪念日卡片已达 999 个上限", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "上限 999", Toast.LENGTH_SHORT).show()
             return
         }
         val updated = listOf(item) + current
@@ -183,9 +210,35 @@ class DateCalculatorViewModel : ViewModel() {
     }
 
     fun deleteAnniversary(itemId: Long, context: Context) {
-        val updated = _uiState.value.anniversaryList.filterNot { it.id == itemId }
-        _uiState.value = _uiState.value.copy(anniversaryList = updated)
-        PreferenceUtils.saveAnniversaries(context, updated)
+        val targetItem = _uiState.value.anniversaryList.find { it.id == itemId }
+        val updatedAnniversaries = _uiState.value.anniversaryList.filterNot { it.id == itemId }
+        _uiState.value = _uiState.value.copy(anniversaryList = updatedAnniversaries)
+        PreferenceUtils.saveAnniversaries(context, updatedAnniversaries)
+
+        if (targetItem != null) {
+            val rawTitle = targetItem.title.trim()
+            val emojiTitle = "${targetItem.iconEmoji} $rawTitle".trim()
+
+            val updatedCustomEvents = _uiState.value.customEvents.filterNot { event ->
+                val eventClean = event.name.trim()
+                eventClean == rawTitle || eventClean == emojiTitle ||
+                eventClean.contains(rawTitle) || (rawTitle.isNotEmpty() && eventClean.endsWith(rawTitle))
+            }
+
+            val updatedPinnedSet = _uiState.value.pinnedPresetHolidays.filterNot { label ->
+                val labelClean = label.trim()
+                labelClean == rawTitle || labelClean == emojiTitle ||
+                labelClean.contains(rawTitle) || (rawTitle.isNotEmpty() && labelClean.endsWith(rawTitle))
+            }.toSet()
+
+            _uiState.value = _uiState.value.copy(
+                customEvents = updatedCustomEvents,
+                pinnedPresetHolidays = updatedPinnedSet
+            )
+
+            PreferenceUtils.saveCustomEvents(context, updatedCustomEvents)
+            PreferenceUtils.savePinnedEvents(context, updatedPinnedSet)
+        }
     }
 
     fun togglePinAnniversary(itemId: Long, context: Context) {
@@ -221,8 +274,8 @@ class DateCalculatorViewModel : ViewModel() {
         )
         context?.let {
             PreferenceUtils.saveHolidayRegion(it, region)
-            val regionName = "${region.flagEmoji} ${region.nativeName}"
-            Toast.makeText(context, "已自动同步 $regionName 最新节假日数据", Toast.LENGTH_SHORT).show()
+            val regionName = "${region.flagEmoji} ${region.getLocalizedName(_uiState.value.appLanguage)}"
+            Toast.makeText(context, "Saved $regionName", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -234,6 +287,11 @@ class DateCalculatorViewModel : ViewModel() {
     fun updateDarkThemeMode(mode: DarkThemeMode, context: Context? = null) {
         _uiState.value = _uiState.value.copy(darkThemeMode = mode)
         context?.let { PreferenceUtils.saveDarkThemeMode(it, mode) }
+    }
+
+    fun updateAppLanguage(language: AppLanguage, context: Context? = null) {
+        _uiState.value = _uiState.value.copy(appLanguage = language)
+        context?.let { PreferenceUtils.saveAppLanguage(it, language) }
     }
 
     fun updateCustomPrimaryColor(colorHex: Long, context: Context? = null) {
@@ -361,10 +419,7 @@ class DateCalculatorViewModel : ViewModel() {
 
     fun addCalculationStage() {
         val currentStages = _uiState.value.stages
-        val numZh = when (currentStages.size + 1) {
-            1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; else -> "${currentStages.size + 1}"
-        }
-        val defaultRemark = "第${numZh}段时间"
+        val defaultRemark = LanguageUtils.getLocalizedStageTitle(currentStages.size + 1, _uiState.value.appLanguage)
         val lastType = currentStages.lastOrNull()?.type ?: _uiState.value.calculationType
         val newStage = CalculationStage(
             type = lastType,
@@ -382,7 +437,7 @@ class DateCalculatorViewModel : ViewModel() {
             val copyStage = CalculationStage(
                 type = target.type,
                 daysInput = target.daysInput,
-                remark = "${target.remark} (副本)"
+                remark = "${target.remark} (Copy)"
             )
             val mutableList = currentStages.toMutableList()
             mutableList.add(index + 1, copyStage)
@@ -435,19 +490,20 @@ class DateCalculatorViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(showResult = true)
         val state = _uiState.value
         val resultDate = calculateTargetDate()
-        val formattedDate = DateCalculatorUtils.formatDate(resultDate)
+        val lang = state.appLanguage
+        val formattedDate = DateCalculatorUtils.formatDate(resultDate, lang)
 
         val isWorkdayMode = (state.dateMode == DateMode.WORKDAY)
-        val modeText = if (isWorkdayMode) "工作日" else "自然日"
-        val opText = if (state.calculationType == CalculationType.ADD) "加" else "减"
-        val daysText = "${state.daysInput}$modeText"
+        val modeText = if (isWorkdayMode) LanguageUtils.getString("workday", lang) else LanguageUtils.getString("natural_day", lang)
+        val opText = if (state.calculationType == CalculationType.ADD) "+" else "-"
+        val daysText = "${state.daysInput} $modeText"
 
-        val title = "$modeText 计算结果: $formattedDate"
-        val detail = "起始日期: ${state.baseDate} $opText $daysText ➔ 目标日期: $formattedDate"
-        val regionTag = "${state.holidayRegion.flagEmoji} ${state.holidayRegion.nativeName}"
+        val title = "${LanguageUtils.getString("result_title_workday", lang)}: $formattedDate"
+        val detail = "${LanguageUtils.getString("base_date", lang)}: ${DateCalculatorUtils.formatDate(state.baseDate, lang)} $opText $daysText ➔ ${LanguageUtils.getString("target_date", lang)}: $formattedDate"
+        val regionTag = "${state.holidayRegion.flagEmoji} ${state.holidayRegion.getLocalizedName(lang)}"
 
         saveToHistory(
-            category = "日期计算",
+            category = LanguageUtils.getString("tab_calc", lang),
             title = title,
             detail = detail,
             regionTag = regionTag,
@@ -482,12 +538,10 @@ class DateCalculatorViewModel : ViewModel() {
         val isWorkdayMode = (state.dateMode == DateMode.WORKDAY)
         var currentBase = state.baseDate
         val results = mutableListOf<StageSegmentResult>()
+        val lang = state.appLanguage
 
         state.stages.forEachIndexed { index, stage ->
-            val numZh = when (index + 1) {
-                1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; else -> "${index + 1}"
-            }
-            val defaultRemark = "第${numZh}段时间"
+            val defaultRemark = LanguageUtils.getLocalizedStageTitle(index + 1, lang)
             val effectiveRemark = stage.remark.ifBlank { defaultRemark }
 
             val days = stage.days.toInt()
@@ -529,7 +583,7 @@ class DateCalculatorViewModel : ViewModel() {
         category: String,
         title: String,
         detail: String,
-        regionTag: String = "${_uiState.value.holidayRegion.flagEmoji} ${_uiState.value.holidayRegion.nativeName}",
+        regionTag: String = "${_uiState.value.holidayRegion.flagEmoji} ${_uiState.value.holidayRegion.getLocalizedName(_uiState.value.appLanguage)}",
         resultDate: LocalDate? = null,
         resultDays: Long? = null
     ) {
@@ -589,17 +643,30 @@ class DateCalculatorViewModel : ViewModel() {
         name: String,
         targetDate: LocalDate,
         iconEmoji: String = "📌",
-        repeatMode: EventRepeatMode = EventRepeatMode.NONE
+        repeatMode: EventRepeatMode = EventRepeatMode.NONE,
+        isPinned: Boolean = false,
+        context: Context? = null
     ) {
         val fullName = if (name.startsWith(iconEmoji)) name else "$iconEmoji $name"
         val newEvent = CustomEventItem(
             name = fullName,
             targetDate = targetDate,
             iconEmoji = iconEmoji,
-            repeatMode = repeatMode
+            repeatMode = repeatMode,
+            isPinned = isPinned
         )
         val updatedEvents = _uiState.value.customEvents + newEvent
-        _uiState.value = _uiState.value.copy(customEvents = updatedEvents)
+        val updatedPinnedSet = if (isPinned) _uiState.value.pinnedPresetHolidays + fullName else _uiState.value.pinnedPresetHolidays
+
+        _uiState.value = _uiState.value.copy(
+            customEvents = updatedEvents,
+            pinnedPresetHolidays = updatedPinnedSet
+        )
+
+        context?.let { ctx ->
+            PreferenceUtils.saveCustomEvents(ctx, updatedEvents)
+            PreferenceUtils.savePinnedEvents(ctx, updatedPinnedSet)
+        }
     }
 
     fun togglePinCustomEvent(event: CustomEventItem, context: Context? = null) {
@@ -609,14 +676,18 @@ class DateCalculatorViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(customEvents = updatedEvents)
 
         context?.let { ctx ->
+            PreferenceUtils.saveCustomEvents(ctx, updatedEvents)
             val customPinnedNames = updatedEvents.filter { it.isPinned }.map { it.name }.toSet()
             PreferenceUtils.savePinnedEvents(ctx, _uiState.value.pinnedPresetHolidays + customPinnedNames)
         }
     }
 
-    fun deleteCustomEvent(event: CustomEventItem) {
+    fun deleteCustomEvent(event: CustomEventItem, context: Context? = null) {
         val updatedEvents = _uiState.value.customEvents.filterNot { it.id == event.id }
         _uiState.value = _uiState.value.copy(customEvents = updatedEvents)
+        context?.let { ctx ->
+            PreferenceUtils.saveCustomEvents(ctx, updatedEvents)
+        }
     }
 
     fun calculateRangeBreakdown(): RangeBreakdownResult {
