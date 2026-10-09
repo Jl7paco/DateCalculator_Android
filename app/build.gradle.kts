@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "me.paco.datecalculator"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "me.paco.datecalculator"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 302
-        versionName = "3.0.2"
+        targetSdk = 35
+        versionCode = 303
+        versionName = "3.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
