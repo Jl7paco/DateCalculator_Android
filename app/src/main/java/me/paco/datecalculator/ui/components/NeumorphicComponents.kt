@@ -33,8 +33,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,7 +50,57 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import me.paco.datecalculator.data.AppLanguage
+import me.paco.datecalculator.ui.theme.LocalDarkTheme
 import me.paco.datecalculator.util.LanguageUtils
+
+/**
+ * 图标按钮专属 3D 浮雕立体渲染修饰符
+ */
+@Composable
+fun Modifier.neumorphicButton3D(
+    elevation: Dp = 3.5.dp
+): Modifier {
+    val isDark = LocalDarkTheme.current
+    val lightShadowColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.55f)
+    val darkShadowColor = if (isDark) Color.Black.copy(alpha = 0.65f) else Color(0xFF94A3B8).copy(alpha = 0.65f)
+
+    return this.drawBehind {
+        val shadowRadius = elevation.toPx()
+        val shapeOutline = CircleShape.createOutline(size, layoutDirection, this)
+
+        drawIntoCanvas { canvas ->
+            val paint = Paint().apply {
+                asFrameworkPaint().apply {
+                    isAntiAlias = true
+                    color = android.graphics.Color.TRANSPARENT
+                    setShadowLayer(
+                        shadowRadius * 1.1f,
+                        shadowRadius * 0.5f,
+                        shadowRadius * 0.5f,
+                        darkShadowColor.toArgb()
+                    )
+                }
+            }
+            canvas.drawOutline(shapeOutline, paint)
+        }
+
+        drawIntoCanvas { canvas ->
+            val paint = Paint().apply {
+                asFrameworkPaint().apply {
+                    isAntiAlias = true
+                    color = android.graphics.Color.TRANSPARENT
+                    setShadowLayer(
+                        shadowRadius * 0.9f,
+                        -shadowRadius * 0.45f,
+                        -shadowRadius * 0.45f,
+                        lightShadowColor.toArgb()
+                    )
+                }
+            }
+            canvas.drawOutline(shapeOutline, paint)
+        }
+    }
+}
 
 /**
  * 具有按压 3D 弹簧弹性缩放与微调动画的新拟物图标按钮
@@ -59,6 +114,7 @@ fun NeumorphicIconButton(
     size: Dp = 36.dp,
     tint: Color = NeumorphicAccent
 ) {
+    val isDark = LocalDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -85,8 +141,9 @@ fun NeumorphicIconButton(
                 scaleY = scale
                 rotationZ = rotation
             }
-            .neumorphicExtruded(shape = CircleShape, elevation = 4.dp)
+            .neumorphicButton3D(elevation = 3.5.dp)
             .background(NeumorphicBg, shape = CircleShape)
+            .border(1.dp, if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.80f), CircleShape)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -100,6 +157,77 @@ fun NeumorphicIconButton(
             tint = tint,
             modifier = Modifier.size(size * 0.5f)
         )
+    }
+}
+
+/**
+ * 3D 新拟物圆润拨动开关 (消除左上角白色阴影溢出，颜色跟随全局设置 NeumorphicAccent)
+ */
+@Composable
+fun NeumorphicSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalDarkTheme.current
+    val thumbOffset by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "SwitchThumbOffset"
+    )
+
+    val trackShape = CircleShape
+
+    Box(
+        modifier = modifier
+            .width(52.dp)
+            .height(28.dp)
+            .neumorphicInset(shape = trackShape, elevation = 2.dp)
+            .background(if (checked) NeumorphicAccent else NeumorphicSunkenBg, shape = trackShape)
+            .clip(trackShape)
+            .clickable { onCheckedChange(!checked) }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (thumbOffset > 0f) {
+                Spacer(modifier = Modifier.weight(thumbOffset))
+            }
+
+            // 白色圆钮：采用向下微影沉降 DropShadow，彻底杜绝左上角白色发光晕染溢出 Track 边缘
+            val thumbShadowColor = if (isDark) Color.Black.copy(alpha = 0.60f) else Color(0xFF64748B).copy(alpha = 0.30f)
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .drawBehind {
+                        val shapeOutline = CircleShape.createOutline(size, layoutDirection, this)
+                        drawIntoCanvas { canvas ->
+                            val paint = Paint().apply {
+                                asFrameworkPaint().apply {
+                                    isAntiAlias = true
+                                    color = android.graphics.Color.TRANSPARENT
+                                    setShadowLayer(
+                                        4.dp.toPx(),
+                                        0f,
+                                        1.5.dp.toPx(),
+                                        thumbShadowColor.toArgb()
+                                    )
+                                }
+                            }
+                            canvas.drawOutline(shapeOutline, paint)
+                        }
+                    }
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+
+            if (thumbOffset < 1f) {
+                Spacer(modifier = Modifier.weight(1f - thumbOffset))
+            }
+        }
     }
 }
 
@@ -304,10 +432,7 @@ fun NeumorphicSegmentedRow(
                         text = title,
                         fontSize = 12.sp,
                         fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                        color = if (isSelected) Color.White else NeumorphicTextPrimary.copy(alpha = 0.75f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false
+                        color = if (isSelected) Color.White else NeumorphicTextPrimary
                     )
                 }
             }
