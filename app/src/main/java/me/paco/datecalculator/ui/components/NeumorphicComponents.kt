@@ -41,6 +41,10 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +55,37 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import me.paco.datecalculator.data.AppLanguage
 import me.paco.datecalculator.ui.theme.LocalDarkTheme
+import me.paco.datecalculator.util.HapticUtils
 import me.paco.datecalculator.util.LanguageUtils
+
+/**
+ * 3D 新拟物卡片标头专属图标勋章 (自动提升全软件图标的 3D 立体触感与质感)
+ */
+@Composable
+fun NeumorphicIconHeaderBadge(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp,
+    iconSize: Dp = 16.dp,
+    tint: Color = NeumorphicAccent,
+    shape: RoundedCornerShape = RoundedCornerShape(10.dp)
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .neumorphicInset(shape = shape, elevation = 2.5.dp)
+            .background(NeumorphicSunkenBg, shape = shape)
+            .clip(shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
 
 /**
  * 图标按钮专属 3D 浮雕立体渲染修饰符
@@ -103,7 +137,7 @@ fun Modifier.neumorphicButton3D(
 }
 
 /**
- * 具有按压 3D 弹簧弹性缩放与微调动画的新拟物图标按钮
+ * 具有按压 3D 弹簧弹性缩放、微调动画与清脆物理触感按压震动的新拟物图标按钮
  */
 @Composable
 fun NeumorphicIconButton(
@@ -114,6 +148,9 @@ fun NeumorphicIconButton(
     size: Dp = 36.dp,
     tint: Color = NeumorphicAccent
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val isDark = LocalDarkTheme.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -148,7 +185,10 @@ fun NeumorphicIconButton(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
-            ) { onClick() },
+            ) {
+                HapticUtils.performCrispClick(context, view)
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -161,7 +201,7 @@ fun NeumorphicIconButton(
 }
 
 /**
- * 3D 新拟物圆润拨动开关 (消除左上角白色阴影溢出，颜色跟随全局设置 NeumorphicAccent)
+ * 3D 新拟物圆润拨动开关 (清脆触感按压震动，消除左上角白色阴影溢出)
  */
 @Composable
 fun NeumorphicSwitch(
@@ -169,6 +209,9 @@ fun NeumorphicSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val isDark = LocalDarkTheme.current
     val thumbOffset by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
@@ -185,7 +228,10 @@ fun NeumorphicSwitch(
             .neumorphicInset(shape = trackShape, elevation = 2.dp)
             .background(if (checked) NeumorphicAccent else NeumorphicSunkenBg, shape = trackShape)
             .clip(trackShape)
-            .clickable { onCheckedChange(!checked) }
+            .clickable {
+                HapticUtils.performCrispClick(context, view)
+                onCheckedChange(!checked)
+            }
             .padding(3.dp),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -232,7 +278,7 @@ fun NeumorphicSwitch(
 }
 
 /**
- * 紧凑型胶囊切页开关
+ * 紧凑型胶囊切页开关 (清脆触感震动，完美裁剪消隐滑动时底部的矩形阴影框)
  */
 @Composable
 fun NeumorphicCapsuleSwitch(
@@ -243,25 +289,34 @@ fun NeumorphicCapsuleSwitch(
     modifier: Modifier = Modifier,
     height: Dp = 30.dp
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val transitionOffset by animateFloatAsState(
         targetValue = if (isOption1Selected) 0f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "CapsuleSwitchOffset"
     )
 
-    val trackShape = CircleShape
+    val capsuleShape = CircleShape
 
     Box(
         modifier = modifier
             .height(height)
-            .background(NeumorphicSunkenBg, shape = trackShape)
-            .clip(trackShape)
-            .clickable { onOptionChanged(!isOption1Selected) }
+            .background(NeumorphicSunkenBg, shape = capsuleShape)
+            .clip(capsuleShape)
+            .clickable {
+                HapticUtils.performCrispClick(context, view)
+                onOptionChanged(!isOption1Selected)
+            }
             .padding(2.dp),
         contentAlignment = Alignment.CenterStart
     ) {
+        // 滑动的高光 3D 胶囊滑块 (通过 clip 彻底裁剪，杜绝任何方框阴影残留)
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(capsuleShape),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (transitionOffset > 0f) {
@@ -271,14 +326,15 @@ fun NeumorphicCapsuleSwitch(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .neumorphicExtruded(shape = trackShape, elevation = 2.dp)
-                    .background(NeumorphicAccent, shape = trackShape)
+                    .clip(capsuleShape)
+                    .background(NeumorphicAccent, shape = capsuleShape)
             )
             if (transitionOffset < 1f) {
                 Spacer(modifier = Modifier.weight(1f - transitionOffset))
             }
         }
 
+        // 上层文字标识行
         Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
@@ -287,7 +343,10 @@ fun NeumorphicCapsuleSwitch(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable { onOptionChanged(true) },
+                    .clickable {
+                        HapticUtils.performCrispClick(context, view)
+                        onOptionChanged(true)
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -306,7 +365,10 @@ fun NeumorphicCapsuleSwitch(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable { onOptionChanged(false) },
+                    .clickable {
+                        HapticUtils.performCrispClick(context, view)
+                        onOptionChanged(false)
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -367,7 +429,7 @@ fun WorkdayNaturalSwitch(
 }
 
 /**
- * 模式三向切页器
+ * 模式三向切页器 (融入微型清脆按压震动)
  */
 @Composable
 fun NeumorphicSegmentedRow(
@@ -377,6 +439,9 @@ fun NeumorphicSegmentedRow(
     modifier: Modifier = Modifier,
     height: Dp = 36.dp
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val containerShape = RoundedCornerShape(12.dp)
 
     Box(
@@ -425,7 +490,10 @@ fun NeumorphicSegmentedRow(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null
-                        ) { onIndexSelected(index) },
+                        ) {
+                            HapticUtils.performCrispClick(context, view)
+                            onIndexSelected(index)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -441,7 +509,7 @@ fun NeumorphicSegmentedRow(
 }
 
 /**
- * 新拟物单选框
+ * 新拟物单选框 (融入微型清脆按压震动)
  */
 @Composable
 fun NeumorphicRadioButton(
@@ -449,6 +517,9 @@ fun NeumorphicRadioButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val boxModifier = if (selected) {
         Modifier
             .neumorphicInset(shape = CircleShape, elevation = 4.dp)
@@ -467,7 +538,10 @@ fun NeumorphicRadioButton(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) { onClick() },
+            ) {
+                HapticUtils.performCrispClick(context, view)
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
@@ -482,7 +556,7 @@ fun NeumorphicRadioButton(
 }
 
 /**
- * 新拟物全圆角胶囊 Chip 按钮
+ * 新拟物全圆角胶囊 Chip 按钮 (融入微型清脆按压震动)
  */
 @Composable
 fun NeumorphicChip(
@@ -492,6 +566,9 @@ fun NeumorphicChip(
     modifier: Modifier = Modifier,
     height: Dp = 34.dp
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -522,7 +599,10 @@ fun NeumorphicChip(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
-            ) { onClick() }
+            ) {
+                HapticUtils.performCrispClick(context, view)
+                onClick()
+            }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {

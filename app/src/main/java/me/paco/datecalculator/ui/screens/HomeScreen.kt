@@ -116,16 +116,6 @@ fun HomeScreen(
         label = "WeatherFloatScale"
     )
 
-    val starPulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "StarPulseScale"
-    )
-
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -183,7 +173,7 @@ fun HomeScreen(
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
-        // 顶栏 (36dp 高度, 15sp 标题，跟随语言设置动态翻译)
+        // 顶栏 (36dp 高度, 15sp 标题，包含经典微图标)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -451,13 +441,13 @@ fun HomeScreen(
                 }
             }
 
-            // 增加透气拉开的舒适间距，防止下面的信息卡片紧贴月历底部
-            Spacer(modifier = Modifier.height(16.dp))
+            // 增加透气拉开的舒适间距（28dp），完全消除下方信息卡片紧贴月历底部的拥挤感
+            Spacer(modifier = Modifier.height(28.dp))
         }
 
         // ================= 当日黄历、节气、农历、天气、星座运势 =================
 
-        // 1. 当日农历、节气与老黄历宜忌 Card (核心规则：仅在简体中文/繁体中文界面设置下展示)
+        // 1. 当日农历、节气与老黄历宜忌 Card
         if (isChineseLanguage && (homeConfig.showLunar || homeConfig.showSolarTerms || homeConfig.showAlmanac)) {
             val combinedShape = RoundedCornerShape(22.dp)
             Box(
@@ -494,8 +484,18 @@ fun HomeScreen(
 
                     if (homeConfig.showLunar) {
                         Spacer(modifier = Modifier.height(2.dp))
+                        val lunarPrefix = LanguageUtils.getString("lunar", lang)
+                        val leapStr = if (todayLunar.isLeapMonth) {
+                            when (effectiveLang) {
+                                AppLanguage.ENGLISH -> "Leap "
+                                AppLanguage.JAPANESE -> "閏"
+                                AppLanguage.KOREAN -> "윤"
+                                AppLanguage.TRADITIONAL_CHINESE -> "閏"
+                                else -> "闰"
+                            }
+                        } else ""
                         Text(
-                            text = "农历 ${todayLunar.ganZhiYear} (${todayLunar.zodiac}) 年 ${if (todayLunar.isLeapMonth) "闰" else ""}${todayLunar.lunarMonthName}${todayLunar.lunarDayName}",
+                            text = "$lunarPrefix ${todayLunar.ganZhiYear} (${todayLunar.zodiac}) 年 $leapStr${todayLunar.lunarMonthName}${todayLunar.lunarDayName}",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = NeumorphicAccent
@@ -688,7 +688,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // 3. 星座与运势 Card (星座名称多语言翻译 + 星动微缩放)
+        // 3. 星座与运势 Card (星座名称多语言翻译)
         if (homeConfig.showZodiacFortune) {
             val fortuneShape = RoundedCornerShape(22.dp)
             Box(
@@ -709,12 +709,7 @@ fun HomeScreen(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = null,
                                 tint = NeumorphicAccent,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .graphicsLayer {
-                                        scaleX = starPulseScale
-                                        scaleY = starPulseScale
-                                    }
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             val localizedConstellation = LanguageUtils.getLocalizedConstellation(fortune.constellation, lang)
