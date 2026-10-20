@@ -40,6 +40,27 @@ object DateCalculatorUtils {
         }
     }
 
+    fun getLocalizedDayOfWeek(date: LocalDate, language: AppLanguage): String {
+        val dayOfWeek = date.dayOfWeek.value // 1 = Mon, 7 = Sun
+        return when (language.getEffectiveLanguage()) {
+            AppLanguage.ENGLISH -> when (dayOfWeek) {
+                1 -> "Mon"; 2 -> "Tue"; 3 -> "Wed"; 4 -> "Thu"; 5 -> "Fri"; 6 -> "Sat"; else -> "Sun"
+            }
+            AppLanguage.JAPANESE -> when (dayOfWeek) {
+                1 -> "月"; 2 -> "火"; 3 -> "水"; 4 -> "木"; 5 -> "金"; 6 -> "土"; else -> "日"
+            }
+            AppLanguage.KOREAN -> when (dayOfWeek) {
+                1 -> "월"; 2 -> "화"; 3 -> "수"; 4 -> "목"; 5 -> "금"; 6 -> "토"; else -> "일"
+            }
+            AppLanguage.TRADITIONAL_CHINESE -> when (dayOfWeek) {
+                1 -> "週一"; 2 -> "週二"; 3 -> "週三"; 4 -> "週四"; 5 -> "週五"; 6 -> "週六"; else -> "週日"
+            }
+            else -> when (dayOfWeek) {
+                1 -> "周一"; 2 -> "周二"; 3 -> "周三"; 4 -> "周四"; 5 -> "周五"; 6 -> "周六"; else -> "周日"
+            }
+        }
+    }
+
     fun formatDateWithWeek(date: LocalDate, language: AppLanguage): String {
         val dateFormatted = formatDate(date, language)
         val weekNum = getWeekOfYear(date)
@@ -116,6 +137,41 @@ object DateCalculatorUtils {
         }
 
         return currentDate
+    }
+
+    fun calculateDaysBetweenDates(
+        startDate: LocalDate,
+        targetDate: LocalDate,
+        isWorkdayMode: Boolean = true,
+        weekendRule: WeekendRule = WeekendRule.STANDARD_FIVE_DAYS,
+        enableHolidays: Boolean = true,
+        holidayRegion: HolidayRegion = HolidayRegion.CHINA,
+        isCurrentWeekBigWeek: Boolean = true,
+        disableChinaShiftWorkdays: Boolean = false
+    ): Int {
+        if (startDate == targetDate) return 0
+        val isAdd = !targetDate.isBefore(startDate)
+        if (!isWorkdayMode) {
+            return abs(ChronoUnit.DAYS.between(startDate, targetDate)).toInt()
+        }
+
+        var count = 0
+        var curr = if (isAdd) startDate.plusDays(1) else startDate.minusDays(1)
+        val limit = if (isAdd) targetDate else startDate.minusDays(1)
+
+        while (if (isAdd) !curr.isAfter(limit) else !curr.isBefore(targetDate)) {
+            val isShift = enableHolidays && !disableChinaShiftWorkdays && RegionalHolidays.isShiftWorkday(curr, holidayRegion)
+            val isStat = enableHolidays && RegionalHolidays.isStatutoryHoliday(curr, holidayRegion)
+            val isWeekend = weekendRule.isWeekend(curr, isCurrentWeekBigWeek)
+
+            val isWork = if (isShift) true else if (isStat) false else !isWeekend
+            if (isWork) {
+                count++
+            }
+            curr = if (isAdd) curr.plusDays(1) else curr.minusDays(1)
+        }
+
+        return count
     }
 
     fun computeMultiStageSequence(

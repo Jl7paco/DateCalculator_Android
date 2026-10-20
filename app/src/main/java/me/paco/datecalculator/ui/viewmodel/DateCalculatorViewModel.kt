@@ -1,6 +1,7 @@
 package me.paco.datecalculator.ui.viewmodel
 
 import android.content.Context
+import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -116,7 +117,7 @@ data class DateCalculatorUiState(
     val baseDate: LocalDate = LocalDate.now(),
     val endDate: LocalDate = LocalDate.now().plusDays(30),
     val reverseEndDate: LocalDate = LocalDate.now().plusDays(30),
-    val daysInput: String = "15",
+    val daysInput: String = "",
     val calculationType: CalculationType = CalculationType.ADD,
     val dateMode: DateMode = DateMode.WORKDAY,
     val calcSubMode: CalcSubMode = CalcSubMode.FORWARD_DAYS,
@@ -180,6 +181,8 @@ class DateCalculatorViewModel : ViewModel() {
             }
         } else _uiState.value.customEvents
 
+        val savedCityName = PreferenceUtils.getLastCityName(context)
+
         _uiState.value = _uiState.value.copy(
             holidayRegion = region,
             weekendRule = weekendRule,
@@ -193,6 +196,7 @@ class DateCalculatorViewModel : ViewModel() {
             appLanguage = appLanguage,
             temperatureUnit = tempUnit,
             homeConfig = homeConfig,
+            currentCityName = savedCityName,
             pinnedPresetHolidays = savedPinnedSet,
             customEvents = updatedCustomEvents,
             anniversaryList = savedAnniversaries
@@ -255,35 +259,46 @@ class DateCalculatorViewModel : ViewModel() {
         PreferenceUtils.saveAnniversaries(context, updated)
     }
 
-    fun fetchCurrentGpsLocation(context: Context) {
+    private var lastLocationFetchTime = 0L
+    private var isFetchingLocation = false
+
+    fun fetchCurrentGpsLocation(context: Context, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && isFetchingLocation) {
+            Log.d("PerfLog", "Skipping fetchCurrentGpsLocation - already in flight.")
+            return
+        }
+        if (!force && lastLocationFetchTime > 0L && (now - lastLocationFetchTime < 10 * 60 * 1000L)) {
+            Log.d("PerfLog", "Skipping fetchCurrentGpsLocation - fetched recently (${(now - lastLocationFetchTime) / 1000}s ago).")
+            return
+        }
+
+        isFetchingLocation = true
+        lastLocationFetchTime = now
+        val startMs = System.currentTimeMillis()
+        Log.d("PerfLog", "[THREAD: ${Thread.currentThread().name}] Starting fetchCurrentGpsLocation...")
         viewModelScope.launch(Dispatchers.IO) {
-            val districtLoc = LocationUtils.getCurrentLocationWithDistrict(context)
-            val region = LocationUtils.detectCurrentRegion(context)
-            val realWeather = WeatherUtils.fetchRealLiveWeather(districtLoc.latitude, districtLoc.longitude)
-                ?: WeatherUtils.getWeatherForecast(LocalDate.now())
+            try {
+                val netStartMs = System.currentTimeMillis()
+                val districtLoc = LocationUtils.getCurrentLocationWithDistrict(context)
+                val region = LocationUtils.detectCurrentRegion(context)
+                val realWeather = WeatherUtils.fetchRealLiveWeather(districtLoc.latitude, districtLoc.longitude, region)
+                Log.d("PerfLog", "[THREAD: ${Thread.currentThread().name}] Weather API fetch took ${System.currentTimeMillis() - netStartMs}ms")
 
-            withContext(Dispatchers.Main) {
-                _uiState.value = _uiState.value.copy(
-                    holidayRegion = region,
-                    currentCityName = districtLoc.fullDisplayName,
-                    liveWeatherData = realWeather
-                )
-            }
+                PreferenceUtils.saveLastCityName(context, districtLoc.fullDisplayName)
 
-            LocationUtils.requestSingleLocationUpdate(context) { freshDist ->
-                if (freshDist != null) {
-                    viewModelScope.launch(Dispatchers.IO) {
-                        val freshWeather = WeatherUtils.fetchRealLiveWeather(freshDist.latitude, freshDist.longitude)
-                            ?: WeatherUtils.getWeatherForecast(LocalDate.now())
-
-                        withContext(Dispatchers.Main) {
-                            _uiState.value = _uiState.value.copy(
-                                currentCityName = freshDist.fullDisplayName,
-                                liveWeatherData = freshWeather
-                            )
-                        }
-                    }
+                withContext(Dispatchers.Main) {
+                    _uiState.value = _uiState.value.copy(
+                        holidayRegion = region,
+                        currentCityName = districtLoc.fullDisplayName,
+                        liveWeatherData = realWeather ?: _uiState.value.liveWeatherData ?: WeatherUtils.getWeatherForecast(LocalDate.now())
+                    )
+                    Log.d("PerfLog", "[THREAD: ${Thread.currentThread().name}] Main UI state updated for weather in ${System.currentTimeMillis() - startMs}ms total")
                 }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                isFetchingLocation = false
             }
         }
     }
@@ -435,6 +450,37 @@ class DateCalculatorViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(stages = updated)
     }
 
+    fun updateStageTargetDeadlineDate(stageId: Long, targetDeadlineDate: LocalDate) {
+        val state = _uiState.value
+        val (_, multiSegments) = calculateMultiStageTimeline()
+        val index = state.stages.indexOfFirst { it.id == stageId }
+        if (index == -1) return
+
+        val prevEndDate = if (index == 0) {
+            state.baseDate
+        } else {
+            multiSegments.getOrNull(index - 1)?.endDate ?: state.baseDate
+        }
+
+        val requiredDays = DateCalculatorUtils.calculateDaysBetweenDates(
+            startDate = prevEndDate,
+            targetDate = targetDeadlineDate,
+            isWorkdayMode = (state.dateMode == DateMode.WORKDAY),
+            weekendRule = state.weekendRule,
+            enableHolidays = state.enableChineseHolidays,
+            holidayRegion = state.holidayRegion,
+            isCurrentWeekBigWeek = state.isCurrentWeekBigWeek,
+            disableChinaShiftWorkdays = state.disableChinaShiftWorkdays
+        )
+
+        val newType = if (targetDeadlineDate.isBefore(prevEndDate)) CalculationType.SUBTRACT else CalculationType.ADD
+
+        val updated = state.stages.map {
+            if (it.id == stageId) it.copy(daysInput = requiredDays.toString(), type = newType) else it
+        }
+        _uiState.value = state.copy(stages = updated)
+    }
+
     fun updateStageType(stageId: Long, type: CalculationType) {
         val updated = _uiState.value.stages.map {
             if (it.id == stageId) it.copy(type = type) else it
@@ -464,7 +510,7 @@ class DateCalculatorViewModel : ViewModel() {
 
     fun calculateTargetDate(): LocalDate {
         val state = _uiState.value
-        val rawDays = state.daysInput.toIntOrNull() ?: 0
+        val rawDays = state.daysInput.toIntOrNull() ?: 7
         return DateCalculatorUtils.calculateTargetDate(
             baseDate = state.baseDate,
             days = rawDays,
@@ -479,8 +525,9 @@ class DateCalculatorViewModel : ViewModel() {
     }
 
     fun calculateMultiStageTimeline(): Pair<LocalDate, List<StageSegmentResult>> {
+        val startMs = System.currentTimeMillis()
         val state = _uiState.value
-        return DateCalculatorUtils.computeMultiStageSequence(
+        val result = DateCalculatorUtils.computeMultiStageSequence(
             baseDate = state.baseDate,
             stages = state.stages,
             isWorkdayMode = (state.dateMode == DateMode.WORKDAY),
@@ -490,6 +537,11 @@ class DateCalculatorViewModel : ViewModel() {
             isCurrentWeekBigWeek = state.isCurrentWeekBigWeek,
             disableChinaShiftWorkdays = state.disableChinaShiftWorkdays
         )
+        val elapsed = System.currentTimeMillis() - startMs
+        if (elapsed > 2) {
+            Log.d("PerfLog", "[THREAD: ${Thread.currentThread().name}] calculateMultiStageTimeline took ${elapsed}ms for ${state.stages.size} stages")
+        }
+        return result
     }
 
     fun calculateRangeBreakdown(): RangeBreakdownResult {

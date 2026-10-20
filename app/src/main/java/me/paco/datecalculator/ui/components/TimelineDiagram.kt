@@ -1,11 +1,15 @@
 package me.paco.datecalculator.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +22,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +40,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,8 +52,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -159,8 +172,52 @@ fun TimelineDiagram(
 
     // 气泡状态
     var activeHoverDay by remember { mutableStateOf<DayTimelineDetail?>(null) }
+    var activeHoverSource by remember { mutableStateOf<String?>(null) }
     var barWidthPx by remember { mutableFloatStateOf(1f) }
+    var touchFraction by remember { mutableFloatStateOf(0.5f) }
     var lastHoverIndex by remember { mutableIntStateOf(-1) }
+
+    // 落指防抖与死区阈值状态 (彻底消除落指瞬间的物理微抖动)
+    var initialTouchX by remember { mutableFloatStateOf(-1f) }
+    var isDraggingThresholdMet by remember { mutableStateOf(false) }
+
+    val density = LocalDensity.current
+    val bubbleWidthDp = 270.dp
+    val edgeMarginDp = 12.dp
+
+    // 在屏幕中线两侧所能移动的最大安全像素位移 (严格计算气泡半宽与边缘边距，确保气泡绝对不会穿出左右屏幕边界)
+    val maxAllowedOffsetPx = if (barWidthPx > 0f) {
+        val bubbleHalfWidthPx = with(density) { (bubbleWidthDp / 2).toPx() }
+        val edgeMarginPx = with(density) { edgeMarginDp.toPx() }
+        ((barWidthPx / 2f) - bubbleHalfWidthPx - edgeMarginPx).coerceAtLeast(0f)
+    } else 0f
+
+    val rawTargetXOffsetPx = if (activeHoverDay != null && barWidthPx > 0f) {
+        (touchFraction - 0.5f) * barWidthPx
+    } else 0f
+
+    val clampedTargetXOffsetPx = rawTargetXOffsetPx.coerceIn(-maxAllowedOffsetPx, maxAllowedOffsetPx).roundToInt()
+
+    val animOffsetXPx = remember { Animatable(0f) }
+
+    LaunchedEffect(clampedTargetXOffsetPx, activeHoverDay, isDraggingThresholdMet) {
+        val target = clampedTargetXOffsetPx.toFloat()
+        if (activeHoverDay != null) {
+            if (!isDraggingThresholdMet) {
+                // 首次落指：直接 snapTo 瞬移到落指位置，绝不从屏幕中间缓慢动画滑过去！
+                animOffsetXPx.snapTo(target)
+            } else {
+                // 明确左右拖拽时：平滑跟随
+                animOffsetXPx.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+        }
+    }
 
     // 高对比色彩映射（确保双休黄与节假日红绝对鲜明突出）
     val weekendColor = Color(0xFFF59E0B) // 高亮黄/橙
@@ -208,7 +265,19 @@ fun TimelineDiagram(
                         .clip(CircleShape)
                         .clickable {
                             val exportTitle = planTitle.ifBlank { LanguageUtils.getString("timeline_title", language) }
-                            CsvExportUtils.exportMultiStageCsv(context, exportTitle, baseDate, finalDate, validSegments)
+                            CsvExportUtils.exportMultiStageCsv(
+                                context = context,
+                                planTitle = exportTitle,
+                                baseDate = baseDate,
+                                finalDate = finalDate,
+                                segments = validSegments,
+                                weekendRule = weekendRule,
+                                enableHolidays = enableHolidays,
+                                holidayRegion = holidayRegion,
+                                isCurrentWeekBigWeek = isCurrentWeekBigWeek,
+                                disableChinaShiftWorkdays = disableChinaShiftWorkdays,
+                                language = language
+                            )
                         }
                         .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
@@ -341,111 +410,171 @@ fun TimelineDiagram(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 交互小气泡弹窗浮层 (第一版逻辑：按压/滑动时显示，松开手瞬间消失)
-            AnimatedVisibility(
-                visible = activeHoverDay != null,
-                enter = fadeIn() + scaleIn(),
-                exit = fadeOut() + scaleOut()
+            // 3. 全局总时序进度条 (固定高度 18dp，气泡向上 -38dp 浮层展示，布局尺寸 100% 绝对恒定，下方子阶段轴 UI 绝不下滑移位)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(18.dp)
             ) {
-                if (activeHoverDay != null) {
-                    val dayDetail = activeHoverDay!!
-                    val dateFormatted = DateCalculatorUtils.formatDateWithWeek(dayDetail.date, language)
-                    val (typeText, typeColor) = when (dayDetail.type) {
-                        TimelineBlockType.WORKDAY, TimelineBlockType.SHIFT_WORKDAY -> "$workdayLabel 💼" to NeumorphicAccent
-                        TimelineBlockType.STATUTORY_HOLIDAY -> "$holidayLabel 🌸" to holidayColor
-                        TimelineBlockType.WEEKEND -> "$weekendLabel 🏖️" to Color(0xFFD97706)
-                    }
-
-                    Box(
+                // A. 全局总时序进度条 (自然居于布局中，按压时位置静止不变)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(18.dp)
+                ) {
+                    Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 6.dp)
-                            .neumorphicInset(shape = RoundedCornerShape(12.dp), elevation = 3.dp)
-                            .background(NeumorphicSunkenBg, shape = RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
+                            .fillMaxSize()
+                            .onGloballyPositioned { coords ->
+                                barWidthPx = coords.size.width.toFloat()
+                            }
+                            .pointerInput(dayList) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull() ?: continue
+
+                                        if (change.pressed) {
+                                            change.consume()
+                                            val touchX = change.position.x
+                                            if (dayList.isNotEmpty() && barWidthPx > 0f) {
+                                                if (initialTouchX < 0f) {
+                                                    // 首次落指：锁定落指起点位置，绝不因触摸微抖动而发生位移
+                                                    initialTouchX = touchX
+                                                    isDraggingThresholdMet = false
+                                                    touchFraction = (touchX / barWidthPx).coerceIn(0f, 1f)
+                                                } else {
+                                                    val dragDistancePx = abs(touchX - initialTouchX)
+                                                    // 超过 14dp 后才判定为有意识的左右滑移
+                                                    if (dragDistancePx > with(density) { 14.dp.toPx() }) {
+                                                        isDraggingThresholdMet = true
+                                                    }
+                                                    if (isDraggingThresholdMet) {
+                                                        touchFraction = (touchX / barWidthPx).coerceIn(0f, 1f)
+                                                    }
+                                                }
+
+                                                val idx = (touchFraction * dayList.size).toInt().coerceIn(dayList.indices)
+                                                if (idx != lastHoverIndex || activeHoverSource != "MAIN") {
+                                                    lastHoverIndex = idx
+                                                    activeHoverSource = "MAIN"
+                                                    activeHoverDay = dayList[idx]
+                                                    HapticUtils.performCrispClick(context)
+                                                }
+                                            }
+                                        } else {
+                                            // 手指松开/离开瞬间隐退气泡并重置落指坐标
+                                            activeHoverSource = null
+                                            activeHoverDay = null
+                                            lastHoverIndex = -1
+                                            initialTouchX = -1f
+                                            isDraggingThresholdMet = false
+                                        }
+                                    }
+                                }
+                            }
+                            .neumorphicInset(shape = CircleShape, elevation = 2.dp)
+                            .background(NeumorphicSunkenBg, shape = CircleShape)
+                            .clip(CircleShape)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "📍 $dateFormatted",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NeumorphicTextPrimary
-                            )
-                            Text(
-                                text = "• $typeText",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = typeColor
+                        if (allBlocks.isNotEmpty()) {
+                            allBlocks.forEach { block ->
+                                val weight = (block.daysCount.toFloat() / totalDurationDays).coerceAtLeast(0.01f)
+                                val blockColor = when (block.type) {
+                                    TimelineBlockType.WORKDAY, TimelineBlockType.SHIFT_WORKDAY -> NeumorphicAccent
+                                    TimelineBlockType.STATUTORY_HOLIDAY -> holidayColor
+                                    TimelineBlockType.WEEKEND -> weekendColor
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(weight)
+                                        .fillMaxHeight()
+                                        .background(blockColor)
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(NeumorphicAccent)
                             )
                         }
                     }
-                }
-            }
 
-            // 3. 全局总时序进度条 (恢复按压/滑动悬浮气泡，手指离开屏幕瞬间即刻消失，无缝无分割线)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(16.dp)
-                    .onGloballyPositioned { coords ->
-                        barWidthPx = coords.size.width.toFloat()
+                    // B. 触控按压点高亮框 (主轴被按压时显示高亮瞄准框)
+                    if (activeHoverSource == "MAIN" && activeHoverDay != null && barWidthPx > 0f) {
+                        val density = LocalDensity.current
+                        val indicatorWidthDp = 16.dp
+                        val indicatorWidthPx = with(density) { indicatorWidthDp.toPx() }
+                        val offsetX = ((barWidthPx * touchFraction) - (indicatorWidthPx / 2f)).coerceIn(0f, barWidthPx - indicatorWidthPx)
+                        Box(
+                            modifier = Modifier
+                                .offset(x = with(density) { offsetX.toDp() })
+                                .width(indicatorWidthDp)
+                                .fillMaxHeight()
+                                .border(2.dp, Color(0xFFF59E0B), shape = RoundedCornerShape(4.dp))
+                                .background(Color.White.copy(alpha = 0.35f), shape = RoundedCornerShape(4.dp))
+                        )
                     }
-                    .pointerInput(dayList) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull() ?: continue
+                }
 
-                                if (change.pressed) {
-                                    change.consume()
-                                    val touchX = change.position.x
-                                    if (dayList.isNotEmpty() && barWidthPx > 0f) {
-                                        val fraction = (touchX / barWidthPx).coerceIn(0f, 1f)
-                                        val idx = (fraction * (dayList.size - 1)).roundToInt().coerceIn(dayList.indices)
-                                        if (idx != lastHoverIndex) {
-                                            lastHoverIndex = idx
-                                            activeHoverDay = dayList[idx]
-                                            HapticUtils.performCrispClick(context)
-                                        }
-                                    }
-                                } else {
-                                    // 手指松开/离开瞬间隐退气泡
-                                    activeHoverDay = null
-                                    lastHoverIndex = -1
-                                }
+                // C. 指向气泡浮层 (主轴被按压时悬浮在主轴正上方)
+                if (activeHoverSource == "MAIN" && activeHoverDay != null) {
+                    val density = LocalDensity.current
+                    val bubbleOffsetPxY = with(density) { (-48).dp.roundToPx() }
+
+                    Popup(
+                        alignment = Alignment.TopCenter,
+                        offset = IntOffset(animOffsetXPx.value.roundToInt(), bubbleOffsetPxY),
+                        properties = PopupProperties(
+                            focusable = false,
+                            dismissOnBackPress = false,
+                            dismissOnClickOutside = false,
+                            clippingEnabled = false
+                        )
+                    ) {
+                        val dayDetail = activeHoverDay!!
+                        val dateFormatted = DateCalculatorUtils.formatDateWithWeek(dayDetail.date, language)
+                        val (typeText, typeColor) = when (dayDetail.type) {
+                            TimelineBlockType.WORKDAY, TimelineBlockType.SHIFT_WORKDAY -> "$workdayLabel 💼" to NeumorphicAccent
+                            TimelineBlockType.STATUTORY_HOLIDAY -> "$holidayLabel 🌸" to holidayColor
+                            TimelineBlockType.WEEKEND -> "$weekendLabel 🏖️" to Color(0xFFD97706)
+                        }
+
+                        // 完整悬浮指向气泡卡片 (固定 270.dp 尺寸，气泡随触摸位置左右流畅平移)
+                        Box(
+                            modifier = Modifier
+                                .width(270.dp)
+                                .height(38.dp)
+                                .neumorphicExtruded(shape = RoundedCornerShape(12.dp), elevation = 6.dp)
+                                .background(NeumorphicBg, shape = RoundedCornerShape(12.dp))
+                                .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.35f), shape = RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "📍 $dateFormatted",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NeumorphicTextPrimary,
+                                    maxLines = 1
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "• $typeText",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = typeColor,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
-                    .neumorphicInset(shape = CircleShape, elevation = 2.dp)
-                    .background(NeumorphicSunkenBg, shape = CircleShape)
-                    .clip(CircleShape)
-            ) {
-                if (allBlocks.isNotEmpty()) {
-                    allBlocks.forEach { block ->
-                        val weight = (block.daysCount.toFloat() / totalDurationDays).coerceAtLeast(0.01f)
-                        val blockColor = when (block.type) {
-                            TimelineBlockType.WORKDAY, TimelineBlockType.SHIFT_WORKDAY -> NeumorphicAccent
-                            TimelineBlockType.STATUTORY_HOLIDAY -> holidayColor
-                            TimelineBlockType.WEEKEND -> weekendColor
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .weight(weight)
-                                .fillMaxHeight()
-                                .background(blockColor)
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(NeumorphicAccent)
-                    )
                 }
             }
 
@@ -500,6 +629,68 @@ fun TimelineDiagram(
                         }
                     } else ""
 
+                    val segDayList = remember(seg.startDate, seg.endDate, weekendRule, enableHolidays, holidayRegion, isCurrentWeekBigWeek, disableChinaShiftWorkdays) {
+                        if (seg.startDate == seg.endDate) emptyList() else {
+                            val isForward = seg.startDate.isBefore(seg.endDate)
+                            val start = if (isForward) seg.startDate else seg.endDate
+                            val end = if (isForward) seg.endDate else seg.startDate
+
+                            val list = mutableListOf<DayTimelineDetail>()
+                            var curr = start
+                            while (!curr.isAfter(end)) {
+                                val isShift = enableHolidays && !disableChinaShiftWorkdays && RegionalHolidays.isShiftWorkday(curr, holidayRegion)
+                                val isStat = enableHolidays && RegionalHolidays.isStatutoryHoliday(curr, holidayRegion)
+                                val isWeekend = weekendRule.isWeekend(curr, isCurrentWeekBigWeek)
+
+                                val t = when {
+                                    isShift -> TimelineBlockType.SHIFT_WORKDAY
+                                    isStat -> TimelineBlockType.STATUTORY_HOLIDAY
+                                    isWeekend -> TimelineBlockType.WEEKEND
+                                    else -> TimelineBlockType.WORKDAY
+                                }
+                                list.add(DayTimelineDetail(curr, t))
+                                curr = curr.plusDays(1)
+                            }
+                            list
+                        }
+                    }
+
+                    var subBarWidthPx by remember { mutableFloatStateOf(1f) }
+                    var subTouchFraction by remember { mutableFloatStateOf(0.5f) }
+
+                    // 精确计算子轴气泡与高亮选区的 1:1 坐标对齐 (计算当前选中天数的视觉几何中心点，确保气泡与高亮框 100% 精确对齐)
+                    val activeSubDayIndex = if (segDayList.isNotEmpty()) {
+                        (subTouchFraction * segDayList.size).toInt().coerceIn(segDayList.indices)
+                    } else 0
+
+                    val subDayCenterFraction = if (segDayList.isNotEmpty()) {
+                        (activeSubDayIndex + 0.5f) / segDayList.size.toFloat()
+                    } else 0.5f
+
+                    val subBarLeftOffsetDp = 30.dp
+                    val bubbleHalfWidthDp = 135.dp
+                    val edgeMarginDpSub = 12.dp
+
+                    val subBarCenterXDp = subBarLeftOffsetDp + with(density) { (subBarWidthPx / 2f).toDp() }
+                    val fingerXDp = subBarLeftOffsetDp + with(density) { (subDayCenterFraction * subBarWidthPx).toDp() }
+
+                    val outerCardWidthDp = with(density) { barWidthPx.toDp() } + 32.dp
+                    val minBubbleCenterX = edgeMarginDpSub + bubbleHalfWidthDp
+                    val maxBubbleCenterX = (outerCardWidthDp - edgeMarginDpSub - bubbleHalfWidthDp).coerceAtLeast(minBubbleCenterX)
+
+                    val clampedBubbleCenterX = fingerXDp.coerceIn(minBubbleCenterX, maxBubbleCenterX)
+                    val subTargetXOffsetDp = clampedBubbleCenterX - subBarCenterXDp
+                    val clampedSubTargetXOffsetPx = with(density) { subTargetXOffsetDp.toPx() }.roundToInt()
+
+                    val subAnimOffsetXPx = remember { Animatable(0f) }
+
+                    LaunchedEffect(clampedSubTargetXOffsetPx, activeHoverSource) {
+                        val target = clampedSubTargetXOffsetPx.toFloat()
+                        if (activeHoverSource == "SUB_$idx" && activeHoverDay != null) {
+                            subAnimOffsetXPx.snapTo(target)
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top
@@ -540,37 +731,147 @@ fun TimelineDiagram(
 
                             Spacer(modifier = Modifier.height(5.dp))
 
-                            // 子项专属时序比例条
-                            Row(
+                            // 子项专属时序比例条 (支持全功能触控/滑动悬浮气泡交互)
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(8.dp)
-                                    .neumorphicInset(shape = CircleShape, elevation = 1.5.dp)
-                                    .background(NeumorphicSunkenBg, shape = CircleShape)
-                                    .clip(CircleShape)
+                                    .height(14.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                if (segBlocks.isNotEmpty()) {
-                                    segBlocks.forEach { block ->
-                                        val weight = (block.daysCount.toFloat() / segTotalDays).coerceAtLeast(0.01f)
-                                        val blockColor = when (block.type) {
-                                            TimelineBlockType.WORKDAY, TimelineBlockType.SHIFT_WORKDAY -> NeumorphicAccent
-                                            TimelineBlockType.STATUTORY_HOLIDAY -> holidayColor
-                                            TimelineBlockType.WEEKEND -> weekendColor
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(10.dp)
+                                        .onGloballyPositioned { coords ->
+                                            subBarWidthPx = coords.size.width.toFloat()
+                                        }
+                                        .pointerInput(segDayList) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull() ?: continue
+
+                                                    if (change.pressed) {
+                                                        change.consume()
+                                                        val touchX = change.position.x
+                                                        if (segDayList.isNotEmpty() && subBarWidthPx > 0f) {
+                                                            subTouchFraction = (touchX / subBarWidthPx).coerceIn(0f, 1f)
+
+                                                            val subIdx = (subTouchFraction * segDayList.size).toInt().coerceIn(segDayList.indices)
+                                                            if (subIdx != lastHoverIndex || activeHoverSource != "SUB_$idx") {
+                                                                lastHoverIndex = subIdx
+                                                                activeHoverSource = "SUB_$idx"
+                                                                activeHoverDay = segDayList[subIdx]
+                                                                HapticUtils.performCrispClick(context)
+                                                            }
+                                                        }
+                                                    } else {
+                                                        activeHoverSource = null
+                                                        activeHoverDay = null
+                                                        lastHoverIndex = -1
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .neumorphicInset(shape = CircleShape, elevation = 1.5.dp)
+                                        .background(NeumorphicSunkenBg, shape = CircleShape)
+                                        .clip(CircleShape)
+                                ) {
+                                    if (segBlocks.isNotEmpty()) {
+                                        segBlocks.forEach { block ->
+                                            val weight = (block.daysCount.toFloat() / segTotalDays).coerceAtLeast(0.01f)
+                                            val blockColor = when (block.type) {
+                                                TimelineBlockType.WORKDAY, TimelineBlockType.SHIFT_WORKDAY -> NeumorphicAccent
+                                                TimelineBlockType.STATUTORY_HOLIDAY -> holidayColor
+                                                TimelineBlockType.WEEKEND -> weekendColor
+                                            }
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(weight)
+                                                    .fillMaxHeight()
+                                                    .background(blockColor)
+                                            )
+                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(NeumorphicAccent)
+                                        )
+                                    }
+                                }
+
+                                // 触控按压点高亮框 (强制对齐 Alignment.CenterStart，解决原本继承 Parent Center 导致 0px 在正中间、最右侧超出屏幕的绝对 bug)
+                                if (activeHoverSource == "SUB_$idx" && activeHoverDay != null && subBarWidthPx > 0f) {
+                                    val indicatorWidthDp = 12.dp
+                                    val indicatorWidthPx = with(density) { indicatorWidthDp.toPx() }
+                                    val offsetX = ((subBarWidthPx * subDayCenterFraction) - (indicatorWidthPx / 2f)).coerceIn(0f, subBarWidthPx - indicatorWidthPx)
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            .offset(x = with(density) { offsetX.toDp() })
+                                            .width(indicatorWidthDp)
+                                            .fillMaxHeight()
+                                            .border(1.5.dp, Color(0xFFF59E0B), shape = RoundedCornerShape(3.dp))
+                                            .background(Color.White.copy(alpha = 0.35f), shape = RoundedCornerShape(3.dp))
+                                    )
+                                }
+
+                                // 子轴专属指向气泡 (精准吸附在子轴正上方，随触摸位置平移)
+                                if (activeHoverSource == "SUB_$idx" && activeHoverDay != null) {
+                                    val bubbleOffsetPxY = with(density) { (-44).dp.roundToPx() }
+
+                                    Popup(
+                                        alignment = Alignment.TopCenter,
+                                        offset = IntOffset(subAnimOffsetXPx.value.roundToInt(), bubbleOffsetPxY),
+                                        properties = PopupProperties(
+                                            focusable = false,
+                                            dismissOnBackPress = false,
+                                            dismissOnClickOutside = false,
+                                            clippingEnabled = false
+                                        )
+                                    ) {
+                                        val dayDetail = activeHoverDay!!
+                                        val dateFormatted = DateCalculatorUtils.formatDateWithWeek(dayDetail.date, language)
+                                        val (typeText, typeColor) = when (dayDetail.type) {
+                                            TimelineBlockType.WORKDAY, TimelineBlockType.SHIFT_WORKDAY -> "$workdayLabel 💼" to NeumorphicAccent
+                                            TimelineBlockType.STATUTORY_HOLIDAY -> "$holidayLabel 🌸" to holidayColor
+                                            TimelineBlockType.WEEKEND -> "$weekendLabel 🏖️" to Color(0xFFD97706)
                                         }
 
                                         Box(
                                             modifier = Modifier
-                                                .weight(weight)
-                                                .fillMaxHeight()
-                                                .background(blockColor)
-                                        )
+                                                .width(270.dp)
+                                                .height(38.dp)
+                                                .neumorphicExtruded(shape = RoundedCornerShape(12.dp), elevation = 6.dp)
+                                                .background(NeumorphicBg, shape = RoundedCornerShape(12.dp))
+                                                .border(1.2.dp, NeumorphicAccent.copy(alpha = 0.35f), shape = RoundedCornerShape(12.dp))
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Text(
+                                                    text = "📍 $dateFormatted",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = NeumorphicTextPrimary,
+                                                    maxLines = 1
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "• $typeText",
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = typeColor,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
                                     }
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(NeumorphicAccent)
-                                    )
                                 }
                             }
 
