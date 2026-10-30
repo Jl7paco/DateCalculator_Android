@@ -11,13 +11,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.paco.datecalculator.data.DarkThemeMode
 import me.paco.datecalculator.ui.MainScreen
 import me.paco.datecalculator.ui.theme.DateCalculatorTheme
+import me.paco.datecalculator.data.BackgroundMode
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
+import me.paco.datecalculator.util.DateCalculatorUtils
+import me.paco.datecalculator.util.WeatherUtils
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,10 +31,22 @@ class MainActivity : ComponentActivity() {
             val viewModel: DateCalculatorViewModel = viewModel()
             val uiState by viewModel.uiState.collectAsState()
 
-            val isDark = when (uiState.darkThemeMode) {
-                DarkThemeMode.SYSTEM -> isSystemInDarkTheme()
-                DarkThemeMode.ON -> true
-                DarkThemeMode.OFF -> false
+            // 需求 2: 同步读取 SharedPreferences 初始主题设置，杜绝 1-2 秒的主题切换闪烁
+            val initialThemeMode = remember { me.paco.datecalculator.util.PreferenceUtils.getDarkThemeMode(this@MainActivity) }
+            val currentThemeMode = if (uiState.darkThemeMode != DarkThemeMode.SYSTEM) uiState.darkThemeMode else initialThemeMode
+
+            val (cityLat, cityLon) = remember(uiState.currentCityName) {
+                WeatherUtils.getCityCoordinates(uiState.currentCityName)
+            }
+
+            val isDark = if (uiState.homeConfig.backgroundMode == BackgroundMode.EARTH_3D) {
+                !DateCalculatorUtils.isDaylightAtLocation(cityLat, cityLon)
+            } else {
+                when (currentThemeMode) {
+                    DarkThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    DarkThemeMode.ON -> true
+                    DarkThemeMode.OFF -> false
+                }
             }
 
             DateCalculatorTheme(

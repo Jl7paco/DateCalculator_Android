@@ -81,6 +81,7 @@ import me.paco.datecalculator.ui.components.NeumorphicIconButton
 import me.paco.datecalculator.ui.components.NeumorphicIconHeaderBadge
 import me.paco.datecalculator.ui.components.NeumorphicSegmentedRow
 import me.paco.datecalculator.ui.components.NeumorphicSunkenBg
+import me.paco.datecalculator.ui.components.NeumorphicSwitch
 import me.paco.datecalculator.ui.components.NumericCalculatorInput
 import me.paco.datecalculator.ui.components.QuickDateChips
 import me.paco.datecalculator.ui.components.RangeBreakdownCard
@@ -121,18 +122,29 @@ fun DateCalculationScreen(
 
     val targetDate = viewModel.calculateTargetDate()
 
-    val cardScale = remember { Animatable(1.0f) }
+    val cardScale = remember { Animatable(0.96f) }
     val cardAlpha = remember { Animatable(1.0f) }
 
     LaunchedEffect(uiState.showResult) {
         if (uiState.showResult) {
             launch {
-                cardScale.animateTo(1.03f, animationSpec = tween(120))
-                cardScale.animateTo(1.00f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                cardScale.snapTo(0.96f)
+                cardScale.animateTo(
+                    1.00f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
             }
             launch {
-                cardAlpha.snapTo(0.6f)
-                cardAlpha.animateTo(1.0f, animationSpec = tween(180))
+                cardAlpha.snapTo(0.7f)
+                cardAlpha.animateTo(
+                    1.0f,
+                    animationSpec = spring(
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
             }
         }
     }
@@ -238,7 +250,7 @@ fun DateCalculationScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 2. 模式三向切换分段按钮
+            // 2. 模式四向切换分段按钮 (合并年龄计算入口)
             DateCalcSubModeSection(
                 uiState = uiState,
                 lang = lang,
@@ -247,71 +259,80 @@ fun DateCalculationScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 3. 基准起算日期选择面板
-            DateCalcBaseDateSection(
-                uiState = uiState,
-                lang = lang,
-                onDatePickerClick = { showDatePicker = true },
-                onSelectDate = { date ->
-                    viewModel.updateBaseDate(date)
-                    viewModel.performCalculation()
-                }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 4. 推算规则选择行 (工作日 / 自然日)
-            DateCalcRuleSection(
-                uiState = uiState,
-                lang = lang,
-                effectiveLang = effectiveLang,
-                viewModel = viewModel
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 5. 模式 A: 单段加减算面板
-            if (!uiState.isMultiStageExtensionEnabled && uiState.calcSubMode == CalcSubMode.FORWARD_DAYS) {
-                DateCalcSingleInputSection(
+            if (uiState.isAgeModeSelected) {
+                // 模式 D: 年龄与生存天数精准计算 (嵌入式无缝呈现)
+                AgeCalculatorScreen(
+                    viewModel = viewModel,
+                    uiState = uiState,
+                    showTopHeader = false
+                )
+            } else {
+                // 3. 基准起算日期选择面板
+                DateCalcBaseDateSection(
                     uiState = uiState,
                     lang = lang,
-                    singleDeadlineText = singleDeadlineText,
-                    onDeadlineClick = { showSingleDeadlinePicker = true },
-                    viewModel = viewModel
+                    onDatePickerClick = { showDatePicker = true },
+                    onSelectDate = { date ->
+                        viewModel.updateBaseDate(date)
+                        viewModel.performCalculation()
+                    }
                 )
-            }
 
-            // 6. 模式 B: 区间拆算输入面板
-            if (!uiState.isMultiStageExtensionEnabled && uiState.calcSubMode == CalcSubMode.REVERSE_RANGE) {
-                DateCalcRangeSection(
-                    uiState = uiState,
-                    lang = lang,
-                    onReverseDatePickerClick = { showReverseEndDatePicker = true },
-                    onEqualClick = { viewModel.performCalculation() }
-                )
-            }
+                Spacer(modifier = Modifier.height(12.dp))
 
-            // 7. 模式 C: 高级多段计算模式
-            if (uiState.isMultiStageExtensionEnabled) {
-                DateCalcMultiStageSection(
+                // 4. 推算规则选择行 (工作日 / 自然日)
+                DateCalcRuleSection(
                     uiState = uiState,
                     lang = lang,
                     effectiveLang = effectiveLang,
                     viewModel = viewModel
                 )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 5. 模式 A: 单段加减算面板
+                if (!uiState.isMultiStageExtensionEnabled && uiState.calcSubMode == CalcSubMode.FORWARD_DAYS) {
+                    DateCalcSingleInputSection(
+                        uiState = uiState,
+                        lang = lang,
+                        singleDeadlineText = singleDeadlineText,
+                        onDeadlineClick = { showSingleDeadlinePicker = true },
+                        viewModel = viewModel
+                    )
+                }
+
+                // 6. 模式 B: 区间拆算输入面板
+                if (!uiState.isMultiStageExtensionEnabled && uiState.calcSubMode == CalcSubMode.REVERSE_RANGE) {
+                    DateCalcRangeSection(
+                        uiState = uiState,
+                        lang = lang,
+                        onReverseDatePickerClick = { showReverseEndDatePicker = true },
+                        onEqualClick = { viewModel.performCalculation() }
+                    )
+                }
+
+                // 7. 模式 C: 高级多段计算模式
+                if (uiState.isMultiStageExtensionEnabled) {
+                    DateCalcMultiStageSection(
+                        uiState = uiState,
+                        lang = lang,
+                        effectiveLang = effectiveLang,
+                        viewModel = viewModel
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 8. 计算结果展示层
+                DateCalcResultSection(
+                    uiState = uiState,
+                    lang = lang,
+                    targetDate = singleTargetDate,
+                    viewModel = viewModel
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // 8. 计算结果展示层
-            DateCalcResultSection(
-                uiState = uiState,
-                lang = lang,
-                targetDate = targetDate,
-                viewModel = viewModel
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -377,9 +398,11 @@ private fun DateCalcSubModeSection(
     val subModes = listOf(
         LanguageUtils.getString("mode_forward", lang),
         LanguageUtils.getString("mode_reverse", lang),
-        LanguageUtils.getString("multi_stage_btn", lang)
+        LanguageUtils.getString("multi_stage_btn", lang),
+        LanguageUtils.getString("tab_age", lang)
     )
     val selectedSubIndex = when {
+        uiState.isAgeModeSelected -> 3
         uiState.isMultiStageExtensionEnabled -> 2
         uiState.calcSubMode == CalcSubMode.REVERSE_RANGE -> 1
         else -> 0
@@ -391,17 +414,23 @@ private fun DateCalcSubModeSection(
         onIndexSelected = { index ->
             when (index) {
                 0 -> {
+                    viewModel.setAgeModeSelected(false)
                     viewModel.toggleMultiStageExtension(false)
                     viewModel.updateCalcSubMode(CalcSubMode.FORWARD_DAYS)
                     viewModel.performCalculation()
                 }
                 1 -> {
+                    viewModel.setAgeModeSelected(false)
                     viewModel.toggleMultiStageExtension(false)
                     viewModel.updateCalcSubMode(CalcSubMode.REVERSE_RANGE)
                     viewModel.performCalculation()
                 }
                 2 -> {
+                    viewModel.setAgeModeSelected(false)
                     viewModel.toggleMultiStageExtension(true)
+                }
+                3 -> {
+                    viewModel.setAgeModeSelected(true)
                 }
             }
         },
@@ -494,12 +523,36 @@ private fun DateCalcRuleSection(
             else -> "计算规则"
         }
 
-        Text(
-            text = calcRuleText,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = NeumorphicTextPrimary
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = calcRuleText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = NeumorphicTextPrimary
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { viewModel.updateIncludeStartDate(!uiState.includeStartDate) }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                NeumorphicSwitch(
+                    checked = uiState.includeStartDate,
+                    onCheckedChange = { viewModel.updateIncludeStartDate(it) }
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = LanguageUtils.getString("include_start_date", lang),
+                    fontSize = 11.sp,
+                    fontWeight = if (uiState.includeStartDate) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (uiState.includeStartDate) NeumorphicAccent else NeumorphicTextPrimary.copy(alpha = 0.8f)
+                )
+            }
+        }
 
         WorkdayNaturalSwitch(
             isWorkday = (uiState.dateMode == DateMode.WORKDAY),
@@ -806,7 +859,7 @@ private fun DateCalcMultiStageSection(
 
                     Spacer(modifier = Modifier.width(4.dp))
 
-                    // 截止日期选择按钮与提示词 (当输入框文字是灰色/为空时不作联动，显示默认截至日期提示)
+                    // 截止日期选择按钮与提示词 (语言感知的宽度与自适应字号，确保英文下不贴边出框)
                     val stageCalculatedEndDate = if (stage.daysInput.isNotBlank()) calculatedMultiSegments.getOrNull(index)?.endDate else null
                     val deadlinePromptText = if (stageCalculatedEndDate != null) {
                         val monthDay = stageCalculatedEndDate.format(DateTimeFormatter.ofPattern("MM-dd"))
@@ -828,9 +881,13 @@ private fun DateCalcMultiStageSection(
                         }
                     }
 
+                    val deadlineButtonWidth = if (lang.isChineseLocale) 86.dp else 94.dp
+                    val deadlineFontSize = if (lang.isChineseLocale) 10.5.sp else 9.5.sp
+                    val deadlineFontWeight = if (lang.isChineseLocale) FontWeight.Bold else FontWeight.SemiBold
+
                     Box(
                         modifier = Modifier
-                            .width(88.dp)
+                            .width(deadlineButtonWidth)
                             .height(38.dp)
                             .neumorphicInset(shape = RoundedCornerShape(8.dp), elevation = 2.dp)
                             .background(NeumorphicSunkenBg, shape = RoundedCornerShape(8.dp))
@@ -838,7 +895,7 @@ private fun DateCalcMultiStageSection(
                             .clickable {
                                 stagePickerStageId = stage.id
                             }
-                            .padding(horizontal = 6.dp),
+                            .padding(horizontal = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -851,12 +908,12 @@ private fun DateCalcMultiStageSection(
                                 tint = NeumorphicAccent,
                                 modifier = Modifier.size(12.dp)
                             )
-                            Spacer(modifier = Modifier.width(3.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = deadlinePromptText,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (stageCalculatedEndDate != null) NeumorphicAccent else NeumorphicTextPrimary.copy(alpha = 0.5f),
+                                fontSize = deadlineFontSize,
+                                fontWeight = deadlineFontWeight,
+                                color = if (stageCalculatedEndDate != null) NeumorphicAccent else NeumorphicTextPrimary.copy(alpha = 0.55f),
                                 maxLines = 1,
                                 softWrap = false
                             )

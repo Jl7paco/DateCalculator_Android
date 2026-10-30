@@ -46,7 +46,10 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import me.paco.datecalculator.data.BackgroundMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +80,7 @@ import me.paco.datecalculator.ui.components.NeumorphicBg
 import me.paco.datecalculator.ui.components.NeumorphicChip
 import me.paco.datecalculator.ui.components.NeumorphicCustomPopup
 import me.paco.datecalculator.ui.components.NeumorphicRadioButton
+import me.paco.datecalculator.ui.components.NeumorphicSegmentedRow
 import me.paco.datecalculator.ui.components.NeumorphicSunkenBg
 import me.paco.datecalculator.ui.components.NeumorphicSwitch
 import me.paco.datecalculator.ui.components.neumorphicExtruded
@@ -99,16 +103,18 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
     val isDark = LocalDarkTheme.current
     val lang = uiState.appLanguage
+    val effectiveLang = lang.getEffectiveLanguage()
     val isChinese = lang.isChineseLocale
+    val config = uiState.homeConfig
 
     var regionMenuExpanded by remember { mutableStateOf(false) }
 
     val syncedToastText = when (lang.getEffectiveLanguage()) {
-        AppLanguage.ENGLISH -> "Successfully synced state government official holiday data!"
-        AppLanguage.JAPANESE -> "政府公式の祝日データを正常に同期しました！"
-        AppLanguage.KOREAN -> "정부 공식 공휴일 데이터를 성공적으로 동기화했습니다!"
-        AppLanguage.TRADITIONAL_CHINESE -> "成功同步最新政府法定節假日數據！"
-        else -> "已成功同步最新国务院法定节假日数据！"
+        AppLanguage.ENGLISH -> "Holidays updated!"
+        AppLanguage.TRADITIONAL_CHINESE -> "節假日已經更新"
+        AppLanguage.JAPANESE -> "祝日が更新されました"
+        AppLanguage.KOREAN -> "공휴일이 업데이트되었습니다"
+        else -> "节假日已经更新"
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -328,6 +334,61 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // 1.5 全局应用背景模式 Card (空白 / 月历水印 / 3D卫星地球)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .neumorphicExtruded(shape = cardShape, elevation = 5.dp)
+                .background(NeumorphicBg, shape = cardShape)
+                .border(1.dp, NeumorphicAccent.copy(alpha = 0.12f), shape = cardShape)
+                .clip(cardShape)
+                .padding(14.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Public,
+                        contentDescription = null,
+                        tint = NeumorphicAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val bgCardTitle = when (effectiveLang) {
+                        AppLanguage.ENGLISH -> "Global Background Options"
+                        AppLanguage.JAPANESE -> "背景デザイン設定"
+                        AppLanguage.KOREAN -> "배경 모드 설정"
+                        AppLanguage.TRADITIONAL_CHINESE -> "全局背景模式"
+                        else -> "全局背景模式"
+                    }
+                    Text(
+                        text = bgCardTitle,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = NeumorphicAccent
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 隐藏 3D 卫星地球背景选项入口，仅呈现极简空白与月历视图模式
+                val bgModes = listOf(BackgroundMode.BLANK, BackgroundMode.CALENDAR)
+                val bgModeLabels = bgModes.map { it.getLocalizedName(lang) }
+                val selectedBgIndex = bgModes.indexOf(config.backgroundMode).coerceAtLeast(0)
+
+                NeumorphicSegmentedRow(
+                    items = bgModeLabels,
+                    selectedIndex = selectedBgIndex,
+                    onIndexSelected = { idx ->
+                        val newMode = bgModes.getOrElse(idx) { BackgroundMode.CALENDAR }
+                        viewModel.updateHomeConfig(config.copy(backgroundMode = newMode), context)
+                    },
+                    height = 36.dp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         // 2. 节假日地区选择 Card
         val selected = uiState.holidayRegion
         Box(
@@ -481,6 +542,7 @@ fun SettingsScreen(
                         .background(NeumorphicAccent, shape = CircleShape)
                         .clip(CircleShape)
                         .clickable {
+                            viewModel.syncAllRegionsHolidays(context, forceManual = true)
                             Toast.makeText(context, syncedToastText, Toast.LENGTH_SHORT).show()
                         },
                     contentAlignment = Alignment.Center
@@ -525,11 +587,31 @@ fun SettingsScreen(
                     allPresets.forEach { holidayName ->
                         val isEnabled = !uiState.disabledPresetHolidays.contains(holidayName)
                         val localizedName = LanguageUtils.getLocalizedHolidayName(holidayName, lang)
-                        NeumorphicChip(
-                            text = if (isEnabled) localizedName else "$localizedName (OFF)",
-                            selected = isEnabled,
-                            onClick = { viewModel.togglePresetHolidayEnabled(holidayName) }
-                        )
+                        val cleanName = localizedName.replace(Regex("[\\x{1F300}-\\x{1F9FF}\\x{2600}-\\x{26FF}\\x{2700}-\\x{27BF}\\x{1F600}-\\x{1F64F}\\x{1F680}-\\x{1F6FF}\\x{1F1E6}-\\x{1F1FF}\\u2600-\\u27BF]"), "").trim()
+                        val displayText = if (isEnabled) cleanName else "$cleanName (OFF)"
+
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .neumorphicExtruded(shape = RoundedCornerShape(10.dp), elevation = 3.dp)
+                                .background(NeumorphicBg, shape = RoundedCornerShape(10.dp))
+                                .border(
+                                    1.dp,
+                                    if (isEnabled) NeumorphicAccent.copy(alpha = 0.35f) else NeumorphicTextPrimary.copy(alpha = 0.15f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { viewModel.togglePresetHolidayEnabled(holidayName) }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = displayText,
+                                color = if (isEnabled) NeumorphicAccent else NeumorphicTextPrimary.copy(alpha = 0.45f),
+                                fontWeight = if (isEnabled) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = if (lang.isChineseLocale) 12.sp else 10.5.sp
+                            )
+                        }
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package me.paco.datecalculator.data
 
+import me.paco.datecalculator.util.LunarCalendarUtils
 import java.time.LocalDate
 
 /**
@@ -59,15 +60,84 @@ object RegionalHolidays {
     )
 
     /**
-     * 获取指定地区预设的常用倒计时节日列表
+     * 获取指定地区预设的常用倒计时节日名称列表 (覆盖 19 个地区全量预设节日)
      */
     fun getPresetHolidayNames(region: HolidayRegion): List<String> {
         return when (region) {
-            HolidayRegion.CHINA -> listOf("🇨🇳 国庆节", "🎆 元旦", "🧧 春节", "🌿 清明节", "🛠️ 五一劳动节", "🎏 端午节", "📚 高考", "📚 中考", "🥮 中秋节")
-            HolidayRegion.TAIWAN -> listOf("🇹🇼 国庆节", "🎆 元旦", "🧧 春节", "🌿 清明节", "🎏 端午节", "🥮 中秋节")
-            HolidayRegion.HONG_KONG -> listOf("🇭🇰 特区成立纪念日", "🎆 元旦", "🧧 春节", "🌿 清明节", "🎏 端午节", "🥮 中秋节")
-            HolidayRegion.MACAO -> listOf("🇲🇴 特区成立纪念日", "🎆 元旦", "🧧 春节", "🌿 清明节", "🎏 端午节", "🥮 中秋节")
-            else -> listOf("🎆 元旦", "🧧 春节", "🌿 清明节", "🛠️ 五一劳动节", "🎏 端午节", "🥮 中秋节")
+            HolidayRegion.CHINA -> listOf("国庆节", "元旦", "春节", "清明节", "五一劳动节", "端午节", "高考", "中考", "中秋节")
+            HolidayRegion.TAIWAN -> listOf("中華民國國慶日", "中華民國開國紀念日(元旦)", "農曆新年", "和平紀念日", "兒童節", "清明節", "五一勞動節", "端午節", "中秋節")
+            HolidayRegion.HONG_KONG -> listOf("香港特別行政區成立紀念日", "元旦", "農曆新年", "耶穌受難節", "復活節", "清明節", "勞動節", "佛誕", "端午節", "中秋節翌日", "國慶日", "重陽節", "冬至", "聖誕節")
+            HolidayRegion.MACAO -> listOf("澳門特別行政區成立紀念日", "元旦", "農曆新年", "耶穌受難節", "復活節", "清明節", "勞動節", "佛誕節", "端午節", "中秋節翌日", "重陽節", "國慶日", "聖誕節")
+            HolidayRegion.UNITED_STATES -> listOf("New Year's Day", "Martin Luther King Jr. Day", "Presidents' Day", "Memorial Day", "Juneteenth", "Independence Day", "Labor Day", "Columbus Day", "Veterans Day", "Thanksgiving", "Christmas")
+            HolidayRegion.UNITED_KINGDOM -> listOf("New Year's Day", "Good Friday", "Easter Monday", "Early May Bank Holiday", "Spring Bank Holiday", "Summer Bank Holiday", "Christmas Day", "Boxing Day")
+            HolidayRegion.JAPAN -> listOf("元日", "成人の日", "建国記念の日", "天皇誕生日", "春分の日", "憲法記念日", "みどりの日", "こどもの日", "海の日", "山の日", "敬老の日", "秋分の日", "スポーツの日", "文化の日", "勤労感謝の日")
+            HolidayRegion.SOUTH_KOREA -> listOf("신정", "설날", "삼일절", "어린이날", "부처님 오신 날", "현충일", "광복절", "추석", "개천절", "한글날", "성탄절")
+            HolidayRegion.SINGAPORE -> listOf("New Year's Day", "Chinese New Year", "Good Friday", "Labor Day", "Vesak Day", "Hari Raya Puasa", "National Day", "Hari Raya Haji", "Deepavali", "Christmas")
+            HolidayRegion.MALAYSIA -> listOf("New Year's Day", "Chinese New Year", "Labor Day", "Vesak Day", "Hari Raya Puasa", "Agong's Birthday", "Hari Raya Haji", "National Day", "Malaysia Day", "Deepavali", "Christmas")
+            HolidayRegion.GERMANY -> listOf("Neujahr", "Karfreitag", "Ostermontag", "Tag der Arbeit", "Christi Himmelfahrt", "Pfingstmontag", "Tag der Deutschen Einheit", "Reformationstag", "Weihnachten", "Zweiter Weihnachtsfeiertag")
+            HolidayRegion.FRANCE -> listOf("Jour de l'An", "Lundi de Pâques", "Fête du Travail", "Victoire 1945", "Ascension", "Fête Nationale", "Assomption", "Toussaint", "Noël")
+            HolidayRegion.ITALY -> listOf("Capodanno", "Epifania", "Lundi de Pâques", "Festa della Liberazione", "Festa del Lavoro", "Festa della Repubblica", "Ferragosto", "Ognissanti", "Natale", "Santo Stefano")
+            HolidayRegion.AUSTRALIA -> listOf("New Year's Day", "Australia Day", "Anzac Day", "King's Birthday", "Labor Day", "Christmas", "Boxing Day")
+            HolidayRegion.NEW_ZEALAND -> listOf("New Year's Day", "Waitangi Day", "Anzac Day", "Labour Day", "Christmas")
+            HolidayRegion.VIETNAM -> listOf("Tết Dương lịch", "Tết Nguyên Đán", "Ngày Giỗ Tổ Hùng Vương", "Ngày Giải phóng", "Ngày Quốc tế Lao động", "Ngày Quốc Khánh", "Tết Trung Thu")
+            HolidayRegion.THAILAND -> listOf("New Year's Day", "Chakri Day", "Songkran Festival", "Labor Day", "Coronation Day", "King's Birthday", "National Day", "Loy Krathong")
+            HolidayRegion.INDONESIA -> listOf("Tahun Baru Masehi", "Tahun Baru Imlek", "Hari Suci Nyepi", "Hari Buruh", "Hari Kemerdekaan RI", "Hari Raya Idul Fitri", "Hari Natal")
+            HolidayRegion.INDIA -> listOf("Republic Day", "Holi", "Good Friday", "Independence Day", "Gandhi Jayanti", "Diwali", "Christmas")
+        }
+    }
+
+    private fun nextSolarDate(baseDate: LocalDate, month: Int, day: Int): LocalDate {
+        var candidate = LocalDate.of(baseDate.year, month, day)
+        if (candidate.isBefore(baseDate)) {
+            candidate = candidate.plusYears(1)
+        }
+        return candidate
+    }
+
+    private fun nextLunarDate(baseDate: LocalDate, lunarMonth: Int, lunarDay: Int): LocalDate {
+        var year = baseDate.year
+        var candidate = LunarCalendarUtils.lunarToSolar(year, lunarMonth, lunarDay, false) ?: baseDate
+        if (candidate.isBefore(baseDate)) {
+            candidate = LunarCalendarUtils.lunarToSolar(year + 1, lunarMonth, lunarDay, false) ?: baseDate.plusYears(1)
+        }
+        return candidate
+    }
+
+    /**
+     * 获取指定地区预设的常用倒计时节日与对应推算目标日期列表
+     */
+    fun getPresetCountdowns(region: HolidayRegion, baseDate: LocalDate): List<Pair<String, LocalDate>> {
+        val names = getPresetHolidayNames(region)
+        return names.map { label ->
+            val clean = label.replace(Regex("[^\\u4e00-\\u9fa5a-zA-Z]"), "").lowercase()
+            val targetDate = when {
+                clean.contains("国庆") || clean.contains("國慶") -> if (region == HolidayRegion.TAIWAN) nextSolarDate(baseDate, 10, 10) else nextSolarDate(baseDate, 10, 1)
+                clean.contains("independence") || clean.contains("national") -> when (region) {
+                    HolidayRegion.UNITED_STATES -> nextSolarDate(baseDate, 7, 4)
+                    HolidayRegion.FRANCE -> nextSolarDate(baseDate, 7, 14)
+                    HolidayRegion.SINGAPORE -> nextSolarDate(baseDate, 8, 9)
+                    HolidayRegion.MALAYSIA -> nextSolarDate(baseDate, 8, 31)
+                    HolidayRegion.INDONESIA, HolidayRegion.INDIA -> nextSolarDate(baseDate, 8, 17)
+                    HolidayRegion.VIETNAM -> nextSolarDate(baseDate, 9, 2)
+                    HolidayRegion.GERMANY -> nextSolarDate(baseDate, 10, 3)
+                    else -> nextSolarDate(baseDate, 10, 1)
+                }
+                clean.contains("元旦") || clean.contains("newyear") || clean.contains("neujahr") || clean.contains("신정") || clean.contains("元日") -> nextSolarDate(baseDate, 1, 1)
+                clean.contains("春") || clean.contains("年") || clean.contains("설날") || clean.contains("tết") -> nextLunarDate(baseDate, 1, 1)
+                clean.contains("清明") -> nextSolarDate(baseDate, 4, 4)
+                clean.contains("劳动") || clean.contains("五一") || clean.contains("勞動") || clean.contains("labor") || clean.contains("labour") || clean.contains("arbeit") -> nextSolarDate(baseDate, 5, 1)
+                clean.contains("端午") -> nextLunarDate(baseDate, 5, 5)
+                clean.contains("高考") -> nextSolarDate(baseDate, 6, 7)
+                clean.contains("中考") -> nextSolarDate(baseDate, 6, 21)
+                clean.contains("中秋") || clean.contains("추석") -> nextLunarDate(baseDate, 8, 15)
+                clean.contains("圣诞") || clean.contains("聖誕") || clean.contains("christmas") || clean.contains("weihnachten") || clean.contains("natale") || clean.contains("성탄절") -> nextSolarDate(baseDate, 12, 25)
+                clean.contains("万圣") || clean.contains("萬聖") || clean.contains("halloween") || clean.contains("toussaint") -> nextSolarDate(baseDate, 10, 31)
+                clean.contains("特区成立") || clean.contains("特區成立") -> if (region == HolidayRegion.HONG_KONG) nextSolarDate(baseDate, 7, 1) else nextSolarDate(baseDate, 12, 20)
+                clean.contains("australia") -> nextSolarDate(baseDate, 1, 26)
+                clean.contains("anzac") -> nextSolarDate(baseDate, 4, 25)
+                else -> nextSolarDate(baseDate, 1, 1)
+            }
+            label to targetDate
         }
     }
 

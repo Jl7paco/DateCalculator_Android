@@ -16,6 +16,7 @@ object LanguageUtils {
         "app_title" to "万能日期计算器",
         "tab_home" to "首页",
         "tab_calc" to "日期计算",
+        "tab_time_calc" to "时间计算器",
         "tab_diff" to "倒数日",
         "tab_countdown" to "倒数日",
         "tab_anniversary" to "纪念日",
@@ -32,6 +33,7 @@ object LanguageUtils {
         "diff_natural" to "自然日",
         "diff_workday" to "工作日",
         "calc_rule_title" to "计算规则",
+        "include_start_date" to "包含起始日",
         "mode_forward" to "加减天数",
         "mode_reverse" to "区间拆算",
         "multi_stage_btn" to "多段加减",
@@ -65,7 +67,9 @@ object LanguageUtils {
         "next_birthday_days" to "距下次生日",
         "common_countdown" to "常用倒数日",
         "add_countdown" to "添加倒数日",
-        "custom_btn" to "自定义",
+        "add_countdown_btn" to "新增倒数日",
+        "check_in_btn" to "打卡",
+        "custom_btn" to "新增倒数日",
         "fixed_countdown" to "固定显示倒数日",
         "confirm" to "确定",
         "cancel" to "取消",
@@ -268,31 +272,31 @@ object LanguageUtils {
         "tab_calc" to "Date Calc",
         "tab_diff" to "Countdowns",
         "tab_countdown" to "Countdowns",
-        "tab_anniversary" to "Anniversary",
-        "tab_lunar" to "Lunar Convert",
+        "tab_anniversary" to "Anniversaries",
+        "tab_lunar" to "Lunar",
         "tab_age" to "Age Calc",
         "today" to "Today",
-        "yesterday" to "Yesterday",
+        "yesterday" to "Yest",
         "plus_1w" to "+1W",
         "minus_1w" to "-1W",
-        "base_date" to "Base Date",
-        "target_date" to "Target Date",
+        "base_date" to "Start Date",
+        "target_date" to "End Date",
         "workday" to "Workday",
-        "natural_day" to "Calendar Day",
-        "diff_natural" to "Calendar Day",
+        "natural_day" to "Calendar",
+        "diff_natural" to "Calendar",
         "diff_workday" to "Workday",
-        "calc_rule_title" to "Calculation Rule",
-        "mode_forward" to "Add/Sub Days",
-        "mode_reverse" to "Date Breakdown",
-        "multi_stage_btn" to "Multi-Stage",
-        "add_stage_btn" to "Add Stage",
-        "timeline_title" to "Total Timeline Overview",
+        "calc_rule_title" to "Rule",
+        "mode_forward" to "Date Offset",
+        "mode_reverse" to "Date Span",
+        "multi_stage_btn" to "Schedule",
+        "add_stage_btn" to "+ Step",
+        "timeline_title" to "Timeline Overview",
         "export_csv" to "Export .xls",
         "stage_add_label" to "Add",
         "stage_sub_label" to "Sub",
-        "reverse_end_date_title" to "Target End Date",
+        "reverse_end_date_title" to "End Date",
         "result_title_workday" to "Workday Result",
-        "result_title_natural" to "Calendar Day Result",
+        "result_title_natural" to "Calendar Result",
         "workday_chip" to "Workday",
         "weekend_chip" to "Weekend",
         "days_unit" to "Days",
@@ -302,43 +306,47 @@ object LanguageUtils {
         "solar" to "Solar",
         "lunar" to "Lunar",
         "select_start_date" to "Select Start Date",
-        "select_target_date" to "Select Target Date",
-        "select_birth_date" to "Select Date of Birth",
+        "select_target_date" to "Select End Date",
+        "select_birth_date" to "Select Birth Date",
         "birth_date_label" to "Birth Date",
         "birth_date_title" to "Date of Birth",
         "exact_age" to "Exact Age",
-        "zodiac_sign" to "Chinese Zodiac",
+        "zodiac_sign" to "Zodiac",
         "total_days" to "Total Days Lived",
         "months_unit" to "Months",
         "total_weeks" to "Total Weeks Lived",
         "weeks_unit" to "Weeks",
         "next_birthday_days" to "Days to Next Birthday",
         "common_countdown" to "Preset Countdowns",
-        "add_countdown" to "Add Countdown",
-        "custom_btn" to "Custom",
-        "fixed_countdown" to "Pinned Countdowns",
+        "add_countdown" to "Add Event",
+        "add_countdown_btn" to "Add Countdown",
+        "check_in_btn" to "Check-In",
+        "include_start_date" to "Include Start Date",
+        "tab_time_calc" to "Time Calc",
+        "custom_btn" to "Add Countdown",
+        "fixed_countdown" to "Pinned Events",
         "confirm" to "Confirm",
         "cancel" to "Cancel",
         "check_in" to "Check-in",
-        "anniversary_title" to "Important Anniversaries",
-        "add_anniversary" to "Add Anniversary",
+        "anniversary_title" to "Anniversaries",
+        "add_anniversary" to "Add Event",
         "anniversary_name" to "Event Title",
-        "anniversary_date" to "Anniversary Date",
-        "anniversary_dialog_title" to "Add Important Anniversary",
-        "save_anniversary" to "Save Anniversary",
-        "check_in_dialog_title" to "Location Check-in",
-        "no_anniversary_record" to "❤️ No anniversaries recorded yet",
-        "add_anniversary_hint" to "Tap 'Add Anniversary' or 'Check-in' above to save sweet moments",
+        "anniversary_date" to "Event Date",
+        "anniversary_dialog_title" to "Add Anniversary",
+        "save_anniversary" to "Save Event",
+        "check_in_dialog_title" to "GPS Check-in",
+        "no_anniversary_record" to "❤️ No anniversaries yet",
+        "add_anniversary_hint" to "Tap 'Add Event' or 'Check-in' above to save special moments",
         "next_anniversary_remains" to "Next Anniversary In",
-        "lunar_converter_title" to "Lunar & Solar Converter",
+        "lunar_converter_title" to "Lunar Converter",
         "solar_to_lunar" to "Solar ➔ Lunar",
         "lunar_to_solar" to "Lunar ➔ Solar",
         "solar_date_title" to "Solar Date",
         "lunar_date_title" to "Lunar Date",
-        "age_calc_title" to "Precise Age & Lived Days Calculator",
-        "lived_days" to "Days Lived in World",
-        "next_birthday" to "Days Until Next Birthday",
-        "chinese_zodiac" to "Zodiac Animal",
+        "age_calc_title" to "Age Calculator",
+        "lived_days" to "Days Lived",
+        "next_birthday" to "Next Birthday In",
+        "chinese_zodiac" to "Chinese Zodiac",
         "constellation" to "Zodiac Sign",
         "yi_label" to "Good",
         "ji_label" to "Bad",
@@ -347,36 +355,36 @@ object LanguageUtils {
         "lucky_color" to "Lucky Color",
         "settings_title" to "Settings",
         "settings_language" to "App Language",
-        "settings_home_config" to "Home Modules Configuration",
-        "settings_region" to "Holiday Calendar Region Standard",
-        "settings_gps_auto" to "GPS Auto Detect Location Country/Region",
+        "settings_home_config" to "Home Modules",
+        "settings_region" to "Holiday Calendar Region",
+        "settings_gps_auto" to "GPS Auto Detect Country/Region",
         "settings_sync_holidays" to "Fetch Latest Holidays",
         "settings_theme" to "Theme Color Scheme",
         "settings_dark_mode" to "Dark Mode Option",
-        "dark_mode_system" to "Follow System",
+        "dark_mode_system" to "System",
         "dark_mode_on" to "On",
         "dark_mode_off" to "Off",
         "dark_mode_light" to "Light Mode",
         "dark_mode_dark" to "Dark Mode",
-        "history_title" to "Calculation History",
+        "history_title" to "History",
         "clear_history" to "Clear History",
         "history_empty" to "No history recorded yet",
         "history_cleared" to "History cleared!",
-        "history_item_deleted" to "History item deleted",
+        "history_item_deleted" to "Item deleted",
         "confirm_delete_anniversary" to "Delete this record?",
-        "confirm_delete_btn" to "Confirm Delete",
+        "confirm_delete_btn" to "Delete",
         "palette_title" to "Palette",
         "rule_weekend_title" to "Weekend Rest Rule",
-        "rule_five_days" to "5-Day Workweek (Sat & Sun off)",
-        "rule_five_days_desc" to "Standard 5 days workweek, Sat and Sun are weekends",
+        "rule_five_days" to "5-Day Workweek (Sat/Sun off)",
+        "rule_five_days_desc" to "Standard 5 days workweek, Sat & Sun off",
         "rule_big_small_weeks" to "Alternating Weeks (Big/Small)",
-        "rule_big_small_weeks_desc" to "1 day off (Sun) on odd weeks, 2 days off (Sat & Sun) on even weeks",
+        "rule_big_small_weeks_desc" to "Sun off on odd weeks, Sat/Sun off on even weeks",
         "rule_six_days_sunday" to "6-Day Workweek (Sunday off)",
-        "rule_six_days_sunday_desc" to "Work Mon-Sat, only Sunday is rest day",
+        "rule_six_days_sunday_desc" to "Work Mon-Sat, Sunday off",
         "rule_six_days_saturday" to "6-Day Workweek (Saturday off)",
-        "rule_six_days_saturday_desc" to "Work Mon-Fri & Sun, only Saturday is rest day",
+        "rule_six_days_saturday_desc" to "Work Mon-Fri & Sun, Saturday off",
         "rule_seven_days" to "7-Day Workweek (No rest days)",
-        "rule_seven_days_desc" to "Work every day, all days are counted as workdays",
+        "rule_seven_days_desc" to "Work every day, all days are workdays",
         "home_show_screen" to "Show Home Tab",
         "home_calendar" to "Calendar Month View",
         "home_almanac" to "Today's Almanac (Yi/Ji)",
@@ -440,7 +448,11 @@ object LanguageUtils {
         "next_birthday_days" to "次の誕生日まで",
         "common_countdown" to "プリセットカウントダウン",
         "add_countdown" to "カウントダウン追加",
-        "custom_btn" to "カスタム",
+        "add_countdown_btn" to "カウントダウン追加",
+        "check_in_btn" to "チェックイン",
+        "include_start_date" to "初日を含める",
+        "tab_time_calc" to "時間計算機",
+        "custom_btn" to "カウントダウン追加",
         "fixed_countdown" to "固定カウントダウン",
         "confirm" to "確定",
         "cancel" to "キャンセル",
@@ -565,7 +577,11 @@ object LanguageUtils {
         "next_birthday_days" to "다음 생일까지",
         "common_countdown" to "추천 디데이",
         "add_countdown" to "디데이 추가",
-        "custom_btn" to "사용자 지정",
+        "add_countdown_btn" to "디데이 추가",
+        "check_in_btn" to "체크인",
+        "include_start_date" to "시작일 포함",
+        "tab_time_calc" to "시간 계산기",
+        "custom_btn" to "디데이 추가",
         "fixed_countdown" to "고정 디데이",
         "confirm" to "확인",
         "cancel" to "취소",
@@ -823,15 +839,12 @@ object LanguageUtils {
     }
 
     fun getLocalizedHistoryCategory(rawCat: String, language: AppLanguage): String {
-        val effective = language.getEffectiveLanguage()
-        if (effective == AppLanguage.SIMPLIFIED_CHINESE || effective == AppLanguage.TRADITIONAL_CHINESE) {
-            return rawCat
-        }
         return when (rawCat) {
-            "日期计算" -> "Date Calc"
-            "农历公历" -> "Lunar & Solar"
-            "倒数日" -> "Countdown"
-            "年龄计算" -> "Age Calc"
+            "TIME_CALC", "time_calc", "时间计算器" -> getString("tab_time_calc", language)
+            "DATE_CALC", "date_calc", "日期计算" -> getString("tab_calc", language)
+            "LUNAR_SOLAR", "lunar_solar", "农历公历" -> getString("tab_lunar", language)
+            "COUNTDOWN", "countdown", "倒数日" -> getString("tab_countdown", language)
+            "AGE_CALC", "age_calc", "年龄计算" -> getString("tab_age", language)
             else -> rawCat
         }
     }
@@ -842,6 +855,46 @@ object LanguageUtils {
             return rawTag
         }
         return rawTag
+    }
+
+    fun getTimeUnitLabel(unit: String, language: AppLanguage): String {
+        return when (language.getEffectiveLanguage()) {
+            AppLanguage.SIMPLIFIED_CHINESE -> when (unit) {
+                "y" -> "年"; "M" -> "月"; "d" -> "天"; "h" -> "时"; "m" -> "分"; "s" -> "秒"; else -> unit
+            }
+            AppLanguage.TRADITIONAL_CHINESE -> when (unit) {
+                "y" -> "年"; "M" -> "月"; "d" -> "天"; "h" -> "時"; "m" -> "分"; "s" -> "秒"; else -> unit
+            }
+            AppLanguage.ENGLISH -> when (unit) {
+                "y" -> "Year"; "M" -> "Mon"; "d" -> "Day"; "h" -> "Hour"; "m" -> "Min"; "s" -> "Sec"; else -> unit
+            }
+            AppLanguage.JAPANESE -> when (unit) {
+                "y" -> "年"; "M" -> "ヶ月"; "d" -> "日"; "h" -> "時間"; "m" -> "分"; "s" -> "秒"; else -> unit
+            }
+            AppLanguage.KOREAN -> when (unit) {
+                "y" -> "년"; "M" -> "개월"; "d" -> "일"; "h" -> "시간"; "m" -> "분"; "s" -> "초"; else -> unit
+            }
+            else -> when (unit) {
+                "y" -> "年"; "M" -> "月"; "d" -> "天"; "h" -> "时"; "m" -> "分"; "s" -> "秒"; else -> unit
+            }
+        }
+    }
+
+    fun formatTimeExpressionForDisplay(expression: String, language: AppLanguage): String {
+        val unitY = getTimeUnitLabel("y", language)
+        val unitM = getTimeUnitLabel("M", language)
+        val unitD = getTimeUnitLabel("d", language)
+        val unitH = getTimeUnitLabel("h", language)
+        val unitMin = getTimeUnitLabel("m", language)
+        val unitS = getTimeUnitLabel("s", language)
+
+        return expression
+            .replace("y", unitY)
+            .replace("M", unitM)
+            .replace("d", unitD)
+            .replace("h", unitH)
+            .replace("m", unitMin)
+            .replace("s", unitS)
     }
 
     fun getLocalizedCityName(rawLocation: String, language: AppLanguage): String {
@@ -870,7 +923,12 @@ object LanguageUtils {
 
     private fun translateSingleCity(cityName: String, language: AppLanguage): String {
         return when (language) {
+            AppLanguage.SIMPLIFIED_CHINESE -> cityName
             AppLanguage.TRADITIONAL_CHINESE -> when {
+                cityName.contains("中国大陆") || cityName.contains("中國大陸") -> "中國大陸"
+                cityName.contains("台湾") || cityName.contains("台灣") -> "中國台灣"
+                cityName.contains("香港") -> "香港特別行政區"
+                cityName.contains("澳门") || cityName.contains("澳門") -> "澳門特別行政區"
                 cityName.contains("北京") -> "北京市"
                 cityName.contains("上海") -> "上海市"
                 cityName.contains("广州") -> "廣州市"
@@ -878,11 +936,19 @@ object LanguageUtils {
                 cityName.contains("杭州") -> "杭州市"
                 cityName.contains("成都") -> "成都市"
                 cityName.contains("南京") -> "南京市"
-                cityName.contains("香港") -> "香港特別行政區"
-                cityName.contains("澳门") -> "澳門特別行政區"
                 else -> cityName
             }
             AppLanguage.ENGLISH -> when {
+                cityName.contains("中国大陆") || cityName.contains("中国") -> "China Mainland"
+                cityName.contains("台湾") || cityName.contains("台灣") -> "Taiwan"
+                cityName.contains("香港") -> "Hong Kong"
+                cityName.contains("澳门") || cityName.contains("澳門") -> "Macau"
+                cityName.contains("美国") -> "United States"
+                cityName.contains("英国") -> "United Kingdom"
+                cityName.contains("日本") -> "Japan"
+                cityName.contains("韩国") -> "South Korea"
+                cityName.contains("德国") -> "Germany"
+                cityName.contains("法国") -> "France"
                 cityName.contains("北京") -> "Beijing"
                 cityName.contains("上海") -> "Shanghai"
                 cityName.contains("广州") -> "Guangzhou"
@@ -895,8 +961,6 @@ object LanguageUtils {
                 cityName.contains("天津") -> "Tianjin"
                 cityName.contains("西安") -> "Xi'an"
                 cityName.contains("台北") -> "Taipei"
-                cityName.contains("香港") -> "Hong Kong"
-                cityName.contains("澳门") -> "Macau"
                 cityName.contains("新加坡") -> "Singapore"
                 cityName.contains("东京") -> "Tokyo"
                 cityName.contains("首尔") -> "Seoul"
@@ -905,6 +969,10 @@ object LanguageUtils {
                 else -> cityName
             }
             AppLanguage.JAPANESE -> when {
+                cityName.contains("中国大陆") || cityName.contains("中国") -> "中国本土"
+                cityName.contains("台湾") -> "台湾"
+                cityName.contains("香港") -> "香港"
+                cityName.contains("澳门") -> "マカオ"
                 cityName.contains("北京") -> "北京"
                 cityName.contains("上海") -> "上海"
                 cityName.contains("广州") -> "広州"
@@ -912,10 +980,13 @@ object LanguageUtils {
                 cityName.contains("杭州") -> "杭州"
                 cityName.contains("成都") -> "成都"
                 cityName.contains("台北") -> "台北"
-                cityName.contains("香港") -> "香港"
                 else -> cityName
             }
             AppLanguage.KOREAN -> when {
+                cityName.contains("中国大陆") || cityName.contains("中国") -> "중국 본토"
+                cityName.contains("台湾") -> "타이완"
+                cityName.contains("香港") -> "홍콩"
+                cityName.contains("澳门") -> "마카오"
                 cityName.contains("北京") -> "베이징"
                 cityName.contains("上海") -> "상하이"
                 cityName.contains("广州") -> "광저우"
@@ -923,7 +994,6 @@ object LanguageUtils {
                 cityName.contains("杭州") -> "항저우"
                 cityName.contains("成都") -> "청두"
                 cityName.contains("台北") -> "타이베이"
-                cityName.contains("香港") -> "홍콩"
                 else -> cityName
             }
             else -> cityName

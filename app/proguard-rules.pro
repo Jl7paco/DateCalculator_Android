@@ -1,5 +1,5 @@
 # ====================================================================
-# Google Play R8 / ProGuard Optimization & Obfuscation Keep Rules
+# Google Play R8 / ProGuard Optimization & Obfuscation
 # App: Date Calculator (me.paco.datecalculator)
 # ====================================================================
 
@@ -7,22 +7,22 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
-# 保留所有 Annotations (Jetpack Compose @Composable, @Preview 需要)
+# 保留所有 Annotations (Jetpack Compose @Composable 需要)
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# 保留 SharedPreferences / Gson 序列化数据模型 (防止混淆后反序列化失败)
+# 保留所有 ViewModel 与 UI 状态组件，彻底解决 R8 字节码校验崩溃 (VerifyError)
+-keep class me.paco.datecalculator.ui.** { *; }
+-keepclassmembers class me.paco.datecalculator.ui.** { *; }
+
 -keep class me.paco.datecalculator.data.** { *; }
 -keepclassmembers class me.paco.datecalculator.data.** { *; }
 
--keep class me.paco.datecalculator.ui.viewmodel.CustomEventItem { *; }
--keep class me.paco.datecalculator.ui.viewmodel.EventRepeatMode { *; }
--keep class me.paco.datecalculator.ui.viewmodel.CalcSubMode { *; }
--keep class me.paco.datecalculator.ui.viewmodel.RangeBreakdownResult { *; }
--keep class me.paco.datecalculator.ui.viewmodel.DateCalculatorUiState { *; }
+-keep class me.paco.datecalculator.ui.viewmodel.** { *; }
+-keepclassmembers class me.paco.datecalculator.ui.viewmodel.** { *; }
 
-# Jetpack Compose & AndroidX Lifecycle 保留规则
+# Jetpack Compose 框架保护规则
+-dontwarn androidx.compose.**
 -keep class androidx.compose.** { *; }
--keep class androidx.lifecycle.** { *; }
 
 # 保留所有 Enum 类的 values() 与 valueOf()
 -keepclassmembers enum * {

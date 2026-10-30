@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,8 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import me.paco.datecalculator.data.BackgroundMode
 import me.paco.datecalculator.data.DarkThemeMode
 import me.paco.datecalculator.ui.components.DynamicCalendarWatermarkBg
+import me.paco.datecalculator.ui.components.Earth3DBackground
 import me.paco.datecalculator.ui.components.NeumorphicAccent
 import me.paco.datecalculator.ui.components.NeumorphicBg
 import me.paco.datecalculator.ui.components.NeumorphicTextPrimary
@@ -76,9 +79,11 @@ import me.paco.datecalculator.ui.screens.DateCalculationScreen
 import me.paco.datecalculator.ui.screens.DateDiffScreen
 import me.paco.datecalculator.ui.screens.HomeScreen
 import me.paco.datecalculator.ui.screens.LunarConverterScreen
+import me.paco.datecalculator.ui.screens.TimeCalculatorScreen
 import me.paco.datecalculator.ui.theme.DateCalculatorTheme
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import me.paco.datecalculator.util.LanguageUtils
+import me.paco.datecalculator.util.WeatherUtils
 import kotlin.math.abs
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -104,17 +109,17 @@ fun MainScreen(
         DarkThemeMode.OFF -> false
     }
 
-    // 纯功能底栏列表（非中文语言环境下自动屏蔽农历转换，且标题跟随当前语言）
+    // 纯功能底栏列表（时间计算器入口放置于最右侧按键）
     val navItems = remember(showHome, isChineseLocale, lang) {
         val list = mutableListOf<Pair<String, ImageVector>>()
         if (showHome) list.add(LanguageUtils.getString("tab_home", lang) to Icons.Default.Home)
         list.add(LanguageUtils.getString("tab_calc", lang) to Icons.Default.CalendarToday)
         list.add(LanguageUtils.getString("tab_countdown", lang) to Icons.Default.Event)
-        list.add(LanguageUtils.getString("tab_anniversary", lang) to Icons.Default.Favorite)
         if (isChineseLocale) {
             list.add(LanguageUtils.getString("tab_lunar", lang) to Icons.Default.SwapHoriz)
         }
-        list.add(LanguageUtils.getString("tab_age", lang) to Icons.Default.Cake)
+        // 需求 1: 计算器入口放到最右边的按钮
+        list.add(LanguageUtils.getString("tab_time_calc", lang) to Icons.Default.MoreTime)
         list
     }
 
@@ -267,23 +272,44 @@ fun MainScreen(
                 1f
             }
 
+            val (cityLat, cityLon) = remember(uiState.currentCityName) {
+                WeatherUtils.getCityCoordinates(uiState.currentCityName)
+            }
+
             Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = watermarkAlpha }
-                ) {
-                    DynamicCalendarWatermarkBg(
-                        weekendRule = uiState.weekendRule,
-                        enableHolidays = uiState.enableChineseHolidays,
-                        holidayRegion = uiState.holidayRegion,
-                        isCurrentWeekBigWeek = uiState.isCurrentWeekBigWeek
-                    )
+                when (uiState.homeConfig.backgroundMode) {
+                    BackgroundMode.BLANK -> {
+                        // 空白背景模式：无水印、无 3D 地球，纯粹极简新拟物底色
+                    }
+                    BackgroundMode.CALENDAR -> {
+                        // 月历水印背景模式
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = watermarkAlpha }
+                        ) {
+                            DynamicCalendarWatermarkBg(
+                                weekendRule = uiState.weekendRule,
+                                enableHolidays = uiState.enableChineseHolidays,
+                                holidayRegion = uiState.holidayRegion,
+                                isCurrentWeekBigWeek = uiState.isCurrentWeekBigWeek
+                            )
+                        }
+                    }
+                    BackgroundMode.EARTH_3D -> {
+                        // 3D 卫星视角地球背景模式 (视角对准当前 GPS 城市，视距高度可调)
+                        Earth3DBackground(
+                            latitude = cityLat,
+                            longitude = cityLon,
+                            satelliteAltitudeKm = uiState.homeConfig.satelliteAltitudeKm,
+                            isDark = isDark
+                        )
+                    }
                 }
 
                 HorizontalPager(
                     state = pagerState,
-                    beyondBoundsPageCount = 1,
+                    beyondBoundsPageCount = 2,
                     modifier = modifier.fillMaxSize()
                 ) { page ->
                     key(page) {
@@ -292,10 +318,9 @@ fun MainScreen(
                             when {
                                 navItemTitle == LanguageUtils.getString("tab_home", lang) -> HomeScreen(viewModel = viewModel, uiState = uiState)
                                 navItemTitle == LanguageUtils.getString("tab_calc", lang) -> DateCalculationScreen(viewModel = viewModel, uiState = uiState)
+                                navItemTitle == LanguageUtils.getString("tab_time_calc", lang) -> TimeCalculatorScreen(viewModel = viewModel, uiState = uiState)
                                 navItemTitle == LanguageUtils.getString("tab_countdown", lang) -> DateDiffScreen(viewModel = viewModel, uiState = uiState)
-                                navItemTitle == LanguageUtils.getString("tab_anniversary", lang) -> AnniversaryScreen(viewModel = viewModel, uiState = uiState)
                                 navItemTitle == LanguageUtils.getString("tab_lunar", lang) -> LunarConverterScreen(viewModel = viewModel, uiState = uiState)
-                                navItemTitle == LanguageUtils.getString("tab_age", lang) -> AgeCalculatorScreen(viewModel = viewModel, uiState = uiState)
                                 else -> DateCalculationScreen(viewModel = viewModel, uiState = uiState)
                             }
                         }

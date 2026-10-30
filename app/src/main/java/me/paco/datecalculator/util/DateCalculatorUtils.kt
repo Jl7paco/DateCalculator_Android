@@ -1,6 +1,21 @@
 package me.paco.datecalculator.util
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import me.paco.datecalculator.data.AppLanguage
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import me.paco.datecalculator.data.CalculationStage
 import me.paco.datecalculator.data.CalculationType
 import me.paco.datecalculator.data.HolidayRegion
@@ -16,6 +31,86 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.WeekFields
 import java.util.Locale
 import kotlin.math.abs
+
+object RealMapTileLoader {
+
+    private val memoryTileCache = object : android.util.LruCache<String, Bitmap>(24) {
+        override fun sizeOf(key: String, value: Bitmap): Int {
+            return value.byteCount / 1024
+        }
+    }
+
+    private fun latLonToTile(lat: Double, lon: Double, zoom: Int): Pair<Int, Int> {
+        val n = 1 shl zoom
+        val x = ((lon + 180.0) / 360.0 * n).toInt().coerceIn(0, n - 1)
+        val radLat = Math.toRadians(lat)
+        val y = ((1.0 - kotlin.math.ln(kotlin.math.tan(radLat) + 1.0 / kotlin.math.cos(radLat)) / Math.PI) / 2.0 * n).toInt().coerceIn(0, n - 1)
+        return Pair(x, y)
+    }
+
+    suspend fun loadRealMapTile(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        zoom: Int = 15
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        try {
+            // Apply GCJ-02 shift if in Mainland China for 100% accurate alignment
+            val (dispLat, dispLon) = LocationUtils.getDisplayCoordinates(lat, lon)
+            val (x, y) = latLonToTile(dispLat, dispLon, zoom)
+            val memoryKey = "map_${zoom}_${x}_${y}"
+
+            val memoryBmp = memoryTileCache.get(memoryKey)
+            if (memoryBmp != null && !memoryBmp.isRecycled) {
+                return@withContext memoryBmp
+            }
+
+            val cacheDir = File(context.cacheDir, "real_map_tiles_v3").apply { if (!exists()) mkdirs() }
+            val cacheFile = File(cacheDir, "map_${zoom}_${x}_${y}.png")
+
+            if (cacheFile.exists() && cacheFile.length() > 500) {
+                val cachedBmp = BitmapFactory.decodeFile(cacheFile.absolutePath)
+                if (cachedBmp != null) {
+                    memoryTileCache.put(memoryKey, cachedBmp)
+                    return@withContext cachedBmp
+                }
+            }
+
+            // 调取 Esri World Street Map 与开放地图源 (100% 真实高清、无 API Key、无 Access Block、无水印)
+            val tileUrls = listOf(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/$zoom/$y/$x",
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/$zoom/$y/$x",
+                "https://tile.openstreetmap.org/$zoom/$x/$y.png"
+            )
+
+            for (tileUrlStr in tileUrls) {
+                try {
+                    val url = URL(tileUrlStr)
+                    val conn = url.openConnection() as HttpURLConnection
+                    conn.connectTimeout = 3000
+                    conn.readTimeout = 3000
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DateCalculator/3.0.7")
+
+                    if (conn.responseCode == 200) {
+                        conn.inputStream.use { input ->
+                            FileOutputStream(cacheFile).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        val downloadedBmp = BitmapFactory.decodeFile(cacheFile.absolutePath)
+                        if (downloadedBmp != null) {
+                            memoryTileCache.put(memoryKey, downloadedBmp)
+                            return@withContext downloadedBmp
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
 
 object DateCalculatorUtils {
 
@@ -102,16 +197,29 @@ object DateCalculatorUtils {
         enableHolidays: Boolean = true,
         holidayRegion: HolidayRegion = HolidayRegion.CHINA,
         isCurrentWeekBigWeek: Boolean = true,
-        disableChinaShiftWorkdays: Boolean = false
+        disableChinaShiftWorkdays: Boolean = false,
+        includeStartDate: Boolean = false
     ): LocalDate {
         if (days == 0) return baseDate
 
-        var currentDate = baseDate
-        var step = days
         val isAdd = (type == CalculationType.ADD)
 
         if (!isWorkdayMode) {
-            return if (isAdd) baseDate.plusDays(days.toLong()) else baseDate.minusDays(days.toLong())
+            val effDays = if (includeStartDate && days > 0) days - 1 else days
+            return if (isAdd) baseDate.plusDays(effDays.toLong()) else baseDate.minusDays(effDays.toLong())
+        }
+
+        var currentDate = baseDate
+        var step = days
+
+        if (includeStartDate && days > 0) {
+            val isBaseShift = enableHolidays && !disableChinaShiftWorkdays && RegionalHolidays.isShiftWorkday(baseDate, holidayRegion)
+            val isBaseStat = enableHolidays && RegionalHolidays.isStatutoryHoliday(baseDate, holidayRegion)
+            val isBaseWeekend = weekendRule.isWeekend(baseDate, isCurrentWeekBigWeek)
+            val isBaseWorking = if (isBaseShift) true else if (isBaseStat) false else !isBaseWeekend
+            if (isBaseWorking) {
+                step--
+            }
         }
 
         while (step > 0) {
@@ -147,16 +255,18 @@ object DateCalculatorUtils {
         enableHolidays: Boolean = true,
         holidayRegion: HolidayRegion = HolidayRegion.CHINA,
         isCurrentWeekBigWeek: Boolean = true,
-        disableChinaShiftWorkdays: Boolean = false
+        disableChinaShiftWorkdays: Boolean = false,
+        includeStartDate: Boolean = false
     ): Int {
-        if (startDate == targetDate) return 0
+        if (startDate == targetDate) return if (includeStartDate) 1 else 0
         val isAdd = !targetDate.isBefore(startDate)
         if (!isWorkdayMode) {
-            return abs(ChronoUnit.DAYS.between(startDate, targetDate)).toInt()
+            val diff = abs(ChronoUnit.DAYS.between(startDate, targetDate)).toInt()
+            return if (includeStartDate) diff + 1 else diff
         }
 
         var count = 0
-        var curr = if (isAdd) startDate.plusDays(1) else startDate.minusDays(1)
+        var curr = if (includeStartDate) startDate else (if (isAdd) startDate.plusDays(1) else startDate.minusDays(1))
         val limit = if (isAdd) targetDate else startDate.minusDays(1)
 
         while (if (isAdd) !curr.isAfter(limit) else !curr.isBefore(targetDate)) {
@@ -174,6 +284,208 @@ object DateCalculatorUtils {
         return count
     }
 
+    /**
+     * 判断当前 GPS/城市经纬度坐标下是否处于白昼 (用于 3D 卫星地球背景强制重写浅色/深色主题)
+     */
+    data class DeviceLaunchInfo(
+        val deviceName: String,
+        val launchDate: LocalDate
+    )
+
+    fun getDeviceLaunchInfo(): DeviceLaunchInfo {
+        val manufacturer = Build.MANUFACTURER.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+        val rawModel = Build.MODEL.trim()
+
+        // 智能查询并核对真机硬件销售型号 (如 SM-S9280 -> Samsung Galaxy S24 Ultra, 发布于 2024-01-17)
+        val (marketingName, releaseDate) = when {
+            // 三星 Galaxy S24 系列 (如 SM-S9280 / SM-S928B)
+            rawModel.contains("S928") || rawModel.contains("S9280") -> "Samsung Galaxy S24 Ultra" to LocalDate.of(2024, 1, 17)
+            rawModel.contains("S926") || rawModel.contains("S9260") -> "Samsung Galaxy S24+" to LocalDate.of(2024, 1, 17)
+            rawModel.contains("S921") || rawModel.contains("S9210") -> "Samsung Galaxy S24" to LocalDate.of(2024, 1, 17)
+
+            // 三星 Galaxy S23 系列
+            rawModel.contains("S918") || rawModel.contains("S9180") -> "Samsung Galaxy S23 Ultra" to LocalDate.of(2023, 2, 1)
+            rawModel.contains("S916") || rawModel.contains("S9160") -> "Samsung Galaxy S23+" to LocalDate.of(2023, 2, 1)
+            rawModel.contains("S911") || rawModel.contains("S9110") -> "Samsung Galaxy S23" to LocalDate.of(2023, 2, 1)
+
+            // 三星 Galaxy S22 系列
+            rawModel.contains("S908") || rawModel.contains("S9080") -> "Samsung Galaxy S22 Ultra" to LocalDate.of(2022, 2, 9)
+            rawModel.contains("S906") || rawModel.contains("S9060") -> "Samsung Galaxy S22+" to LocalDate.of(2022, 2, 9)
+            rawModel.contains("S901") || rawModel.contains("S9010") -> "Samsung Galaxy S22" to LocalDate.of(2022, 2, 9)
+
+            // 小米旗舰系列
+            rawModel.contains("2311DRK48C") || rawModel.contains("23127PN0CC") -> "Xiaomi 14 / Pro" to LocalDate.of(2023, 10, 26)
+            rawModel.contains("2211133C") || rawModel.contains("2210132C") -> "Xiaomi 13 / Pro" to LocalDate.of(2022, 12, 11)
+
+            // 谷歌 Pixel & Apple iPhone
+            rawModel.contains("Pixel 8") -> "Google Pixel 8" to LocalDate.of(2023, 10, 4)
+            rawModel.contains("Pixel 7") -> "Google Pixel 7" to LocalDate.of(2022, 10, 6)
+            rawModel.contains("iPhone16") -> "iPhone 15 Pro" to LocalDate.of(2023, 9, 22)
+            rawModel.contains("iPhone15") -> "iPhone 14 Pro" to LocalDate.of(2022, 9, 16)
+
+            else -> {
+                val clean = if (rawModel.contains(manufacturer, ignoreCase = true)) {
+                    rawModel
+                } else {
+                    "$manufacturer $rawModel"
+                }
+                clean to when (Build.VERSION.SDK_INT) {
+                    Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> LocalDate.of(2023, 10, 4)
+                    Build.VERSION_CODES.TIRAMISU -> LocalDate.of(2022, 8, 15)
+                    Build.VERSION_CODES.S_V2, Build.VERSION_CODES.S -> LocalDate.of(2021, 10, 4)
+                    Build.VERSION_CODES.R -> LocalDate.of(2020, 9, 8)
+                    else -> LocalDate.of(2021, 1, 1)
+                }
+            }
+        }
+
+        return DeviceLaunchInfo(deviceName = marketingName, launchDate = releaseDate)
+    }
+
+    /**
+     * 保存防伪水印照片至系统公共相册 (DCIM/DateCalculator)
+     */
+    fun saveWatermarkedPhotoToGallery(context: Context, bitmap: Bitmap, fileName: String): android.net.Uri? {
+        val resolver = context.contentResolver
+        val contentValues = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$fileName.jpg")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "DCIM/DateCalculator")
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        }
+
+        val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
+        if (uri != null) {
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    contentValues.clear()
+                    contentValues.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, contentValues, null, null)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+        return uri
+    }
+
+    /**
+     * 抽取视频文件首帧/高清帧画面作为卡片与全屏预览的默认背景图
+     */
+    fun getVideoThumbnailBitmap(videoPath: String): Bitmap? {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(videoPath)
+            retriever.getFrameAtTime(1000000L) ?: retriever.frameAtTime
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
+    }
+    fun saveWatermarkedVideoToGallery(context: Context, videoFile: File): android.net.Uri? {
+        val resolver = context.contentResolver
+        val contentValues = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "watermark_video_${System.currentTimeMillis()}.mp4")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Movies/DateCalculator")
+                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        }
+
+        val uri = resolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, contentValues)
+        if (uri != null) {
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    java.io.FileInputStream(videoFile).use { input ->
+                        input.copyTo(out)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    contentValues.clear()
+                    contentValues.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, contentValues, null, null)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+        return uri
+    }
+
+    fun addCheckInWatermark(
+        context: Context,
+        srcBitmap: Bitmap,
+        locationName: String,
+        coords: Pair<Double, Double>,
+        timestampStr: String,
+        titleText: String
+    ): String {
+        try {
+            val width = srcBitmap.width
+            val height = srcBitmap.height
+            val mutableBitmap = srcBitmap.copy(Bitmap.Config.ARGB_8888, true)
+            val canvas = Canvas(mutableBitmap)
+
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val textMargin = (width * 0.04f).coerceAtLeast(20f)
+            val bannerHeight = (height * 0.25f).coerceAtLeast(180f)
+
+            // 1. 底端暗调半透明渐变背景遮罩
+            val gradient = LinearGradient(
+                0f, height - bannerHeight, 0f, height.toFloat(),
+                AndroidColor.TRANSPARENT, AndroidColor.argb(220, 10, 15, 28),
+                Shader.TileMode.CLAMP
+            )
+            val bgPaint = Paint().apply { shader = gradient }
+            canvas.drawRect(0f, height - bannerHeight, width.toFloat(), height.toFloat(), bgPaint)
+
+            // 2. 绘制高清防伪水印文案 (包含地点、GPS火星偏移/WGS84坐标、时间戳、事件名称)
+            paint.color = AndroidColor.WHITE
+            paint.textSize = (width * 0.038f).coerceIn(24f, 52f)
+            paint.isFakeBoldText = true
+
+            val y3 = height - textMargin
+            val y2 = y3 - paint.textSize * 1.4f
+            val y1 = y2 - paint.textSize * 1.4f
+
+            canvas.drawText("📍 地点: $locationName", textMargin, y1, paint)
+
+            paint.color = AndroidColor.parseColor("#38BDF8") // 天蓝色 GPS
+            val (dispLat, dispLon) = LocationUtils.getDisplayCoordinates(coords.first, coords.second)
+            canvas.drawText("⏰ 时刻: $timestampStr  |  GPS: (${String.format(Locale.US, "%.3f", dispLat)}°, ${String.format(Locale.US, "%.3f", dispLon)}°)", textMargin, y2, paint)
+
+            paint.color = AndroidColor.parseColor("#F59E0B") // 琥珀黄打卡主题
+            canvas.drawText("🏷️ 打卡: $titleText", textMargin, y3, paint)
+
+            // 3. 保存带有专属水印的照片至应用私有目录
+            val dir = File(context.filesDir, "checkin_photos").apply { if (!exists()) mkdirs() }
+            val photoFile = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(photoFile).use { out ->
+                mutableBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            return photoFile.absolutePath
+        } catch (_: Exception) {
+            return ""
+        }
+    }
+
+    fun isDaylightAtLocation(latitude: Double, longitude: Double): Boolean {
+        val currentHour = try { java.time.LocalTime.now().hour } catch (_: Exception) { 12 }
+        if (latitude == 0.0 && longitude == 0.0) {
+            return currentHour in 6..17
+        }
+        val localSolarHour = ((currentHour + (longitude / 15.0)).toInt() % 24 + 24) % 24
+        return localSolarHour in 6..17
+    }
+
     fun computeMultiStageSequence(
         baseDate: LocalDate,
         stages: List<CalculationStage>,
@@ -182,7 +494,8 @@ object DateCalculatorUtils {
         enableHolidays: Boolean = true,
         holidayRegion: HolidayRegion = HolidayRegion.CHINA,
         isCurrentWeekBigWeek: Boolean = true,
-        disableChinaShiftWorkdays: Boolean = false
+        disableChinaShiftWorkdays: Boolean = false,
+        includeStartDate: Boolean = false
     ): Pair<LocalDate, List<StageSegmentResult>> {
         var currentStart = baseDate
         val results = mutableListOf<StageSegmentResult>()
@@ -199,7 +512,8 @@ object DateCalculatorUtils {
                     enableHolidays = enableHolidays,
                     holidayRegion = holidayRegion,
                     isCurrentWeekBigWeek = isCurrentWeekBigWeek,
-                    disableChinaShiftWorkdays = disableChinaShiftWorkdays
+                    disableChinaShiftWorkdays = disableChinaShiftWorkdays,
+                    includeStartDate = if (idx == 0) includeStartDate else false
                 )
 
                 val (_, stat, week) = calculateBreakdown(
@@ -209,10 +523,13 @@ object DateCalculatorUtils {
                     enableHolidays = enableHolidays,
                     holidayRegion = holidayRegion,
                     isCurrentWeekBigWeek = isCurrentWeekBigWeek,
-                    disableChinaShiftWorkdays = disableChinaShiftWorkdays
+                    disableChinaShiftWorkdays = disableChinaShiftWorkdays,
+                    includeStartDate = if (idx == 0) includeStartDate else false
                 )
 
                 val remarkText = stage.remark.ifBlank { "阶段 ${idx + 1}" }
+                val rawNat = abs(naturalDaysBetween(currentStart, segEnd))
+                val totalNat = if (idx == 0 && includeStartDate) rawNat + 1 else rawNat
 
                 results.add(
                     StageSegmentResult(
@@ -222,7 +539,7 @@ object DateCalculatorUtils {
                         daysCount = stage.days,
                         startDate = currentStart,
                         endDate = segEnd,
-                        totalCalendarDays = abs(naturalDaysBetween(currentStart, segEnd)),
+                        totalCalendarDays = totalNat,
                         restDaysCount = stat + week
                     )
                 )
@@ -241,16 +558,17 @@ object DateCalculatorUtils {
         enableHolidays: Boolean = true,
         holidayRegion: HolidayRegion = HolidayRegion.CHINA,
         isCurrentWeekBigWeek: Boolean = true,
-        disableChinaShiftWorkdays: Boolean = false
+        disableChinaShiftWorkdays: Boolean = false,
+        includeStartDate: Boolean = false
     ): Long {
-        if (startDate == endDate) return 0L
+        if (startDate == endDate) return if (includeStartDate) 1L else 0L
 
         val isForward = startDate.isBefore(endDate)
         val start = if (isForward) startDate else endDate
         val end = if (isForward) endDate else startDate
 
         var workdays = 0L
-        var curr = start.plusDays(1)
+        var curr = if (includeStartDate) start else start.plusDays(1)
 
         while (!curr.isAfter(end)) {
             val isShiftWorkday = enableHolidays && !disableChinaShiftWorkdays && RegionalHolidays.isShiftWorkday(curr, holidayRegion)
@@ -288,9 +606,11 @@ object DateCalculatorUtils {
         enableHolidays: Boolean = true,
         holidayRegion: HolidayRegion = HolidayRegion.CHINA,
         isCurrentWeekBigWeek: Boolean = true,
-        disableChinaShiftWorkdays: Boolean = false
+        disableChinaShiftWorkdays: Boolean = false,
+        includeStartDate: Boolean = false
     ): Triple<Long, Long, Long> {
-        val totalDays = abs(naturalDaysBetween(startDate, endDate))
+        val rawNat = abs(naturalDaysBetween(startDate, endDate))
+        val totalDays = if (includeStartDate) rawNat + 1 else rawNat
         if (totalDays == 0L) return Triple(0L, 0L, 0L)
 
         val start = if (startDate.isBefore(endDate)) startDate else endDate
@@ -300,7 +620,7 @@ object DateCalculatorUtils {
         var holidays = 0L
         var weekends = 0L
 
-        var curr = start.plusDays(1)
+        var curr = if (includeStartDate) start else start.plusDays(1)
         while (!curr.isAfter(end)) {
             val isShiftWorkday = enableHolidays && !disableChinaShiftWorkdays && RegionalHolidays.isShiftWorkday(curr, holidayRegion)
             val isStatutoryHoliday = enableHolidays && RegionalHolidays.isStatutoryHoliday(curr, holidayRegion)

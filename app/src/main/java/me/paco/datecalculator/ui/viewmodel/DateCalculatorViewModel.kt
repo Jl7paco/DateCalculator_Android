@@ -130,6 +130,8 @@ data class DateCalculatorUiState(
     val disabledPresetHolidays: Set<String> = emptySet(),
     val pinnedPresetHolidays: Set<String> = emptySet(),
     val isMultiStageExtensionEnabled: Boolean = false,
+    val isAgeModeSelected: Boolean = false,
+    val includeStartDate: Boolean = false,
     val multiStagePlanTitle: String = "",
     val stages: List<CalculationStage> = listOf(
         CalculationStage(type = CalculationType.ADD, daysInput = "", remark = ""),
@@ -183,6 +185,9 @@ class DateCalculatorViewModel : ViewModel() {
 
         val savedCityName = PreferenceUtils.getLastCityName(context)
 
+        // 每隔 7 天后台静默自动拉取同步全量 19 地区最新假期数据
+        PreferenceUtils.syncAllRegionsHolidayData(context, forceManual = false)
+
         _uiState.value = _uiState.value.copy(
             holidayRegion = region,
             weekendRule = weekendRule,
@@ -206,6 +211,10 @@ class DateCalculatorViewModel : ViewModel() {
     fun loadAnniversaries(context: Context) {
         val saved = PreferenceUtils.getAnniversaries(context)
         _uiState.value = _uiState.value.copy(anniversaryList = saved)
+    }
+
+    fun syncAllRegionsHolidays(context: Context, forceManual: Boolean = true): Boolean {
+        return PreferenceUtils.syncAllRegionsHolidayData(context, forceManual)
     }
 
     fun addAnniversary(item: AnniversaryItem, context: Context) {
@@ -329,6 +338,15 @@ class DateCalculatorViewModel : ViewModel() {
 
     fun updateCalcSubMode(subMode: CalcSubMode) {
         _uiState.value = _uiState.value.copy(calcSubMode = subMode, showResult = false)
+    }
+
+    fun setAgeModeSelected(selected: Boolean) {
+        _uiState.value = _uiState.value.copy(isAgeModeSelected = selected)
+    }
+
+    fun updateIncludeStartDate(include: Boolean) {
+        _uiState.value = _uiState.value.copy(includeStartDate = include, showResult = false)
+        performCalculation()
     }
 
     fun updateWeekendRule(rule: WeekendRule, context: Context? = null) {
@@ -520,7 +538,8 @@ class DateCalculatorViewModel : ViewModel() {
             enableHolidays = state.enableChineseHolidays,
             holidayRegion = state.holidayRegion,
             isCurrentWeekBigWeek = state.isCurrentWeekBigWeek,
-            disableChinaShiftWorkdays = state.disableChinaShiftWorkdays
+            disableChinaShiftWorkdays = state.disableChinaShiftWorkdays,
+            includeStartDate = state.includeStartDate
         )
     }
 
@@ -535,7 +554,8 @@ class DateCalculatorViewModel : ViewModel() {
             enableHolidays = state.enableChineseHolidays,
             holidayRegion = state.holidayRegion,
             isCurrentWeekBigWeek = state.isCurrentWeekBigWeek,
-            disableChinaShiftWorkdays = state.disableChinaShiftWorkdays
+            disableChinaShiftWorkdays = state.disableChinaShiftWorkdays,
+            includeStartDate = state.includeStartDate
         )
         val elapsed = System.currentTimeMillis() - startMs
         if (elapsed > 2) {
@@ -553,13 +573,15 @@ class DateCalculatorViewModel : ViewModel() {
             enableHolidays = state.enableChineseHolidays,
             holidayRegion = state.holidayRegion,
             isCurrentWeekBigWeek = state.isCurrentWeekBigWeek,
-            disableChinaShiftWorkdays = state.disableChinaShiftWorkdays
+            disableChinaShiftWorkdays = state.disableChinaShiftWorkdays,
+            includeStartDate = state.includeStartDate
         )
         val nat = DateCalculatorUtils.naturalDaysBetween(state.baseDate, state.reverseEndDate)
+        val totalNat = if (state.includeStartDate) abs(nat) + 1 else abs(nat)
         return RangeBreakdownResult(
             startDate = state.baseDate,
             endDate = state.reverseEndDate,
-            totalNaturalDays = abs(nat),
+            totalNaturalDays = totalNat,
             workdaysCount = work,
             statutoryHolidaysCount = stat,
             regularWeekendDaysCount = week
