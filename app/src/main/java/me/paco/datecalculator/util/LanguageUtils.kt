@@ -38,10 +38,10 @@ object LanguageUtils {
         "mode_reverse" to "区间拆算",
         "multi_stage_btn" to "多段加减",
         "add_stage_btn" to "添加阶段",
-        "timeline_title" to "总时间安排示意",
-        "export_csv" to "导出 .xls",
-        "stage_add_label" to "多段加",
-        "stage_sub_label" to "多段减",
+        "timeline_title" to "时间节点图解",
+        "export_csv" to "导出 Excel (.xls)",
+        "stage_add_label" to "阶段加",
+        "stage_sub_label" to "阶段减",
         "reverse_end_date_title" to "目标终止日期",
         "result_title_workday" to "工作日计算结果",
         "result_title_natural" to "自然日计算结果",
@@ -60,9 +60,9 @@ object LanguageUtils {
         "birth_date_title" to "出生日期",
         "exact_age" to "精准年龄",
         "zodiac_sign" to "生肖",
-        "total_days" to "生存总天数",
+        "total_days" to "生活总天数",
         "months_unit" to "个月",
-        "total_weeks" to "生存总周数",
+        "total_weeks" to "生活总周数",
         "weeks_unit" to "周",
         "next_birthday_days" to "距下次生日",
         "common_countdown" to "常用倒数日",
@@ -89,8 +89,8 @@ object LanguageUtils {
         "lunar_to_solar" to "农历 ➔ 公历",
         "solar_date_title" to "公历日期",
         "lunar_date_title" to "农历日期",
-        "age_calc_title" to "年龄与生存天数精准计算",
-        "lived_days" to "已在这个世界上生存",
+        "age_calc_title" to "年龄与天数计算",
+        "lived_days" to "已在世界上生活",
         "next_birthday" to "距离下次生日还有",
         "chinese_zodiac" to "生肖",
         "constellation" to "星座",
@@ -100,7 +100,7 @@ object LanguageUtils {
         "lucky_number" to "幸运数字",
         "lucky_color" to "幸运颜色",
         "settings_title" to "应用设置",
-        "settings_language" to "软件应用语言",
+        "settings_language" to "应用语言",
         "settings_home_config" to "首页显示模块配置",
         "settings_region" to "法定节假日安排标准地区",
         "settings_gps_auto" to "GPS 自动精确定位所在国家/地区",
@@ -276,7 +276,7 @@ object LanguageUtils {
         "tab_lunar" to "Lunar",
         "tab_age" to "Age Calc",
         "today" to "Today",
-        "yesterday" to "Yest",
+        "yesterday" to "Yesterday",
         "plus_1w" to "+1W",
         "minus_1w" to "-1W",
         "base_date" to "Start Date",
@@ -286,12 +286,12 @@ object LanguageUtils {
         "diff_natural" to "Calendar",
         "diff_workday" to "Workday",
         "calc_rule_title" to "Rule",
-        "mode_forward" to "Date Offset",
+        "mode_forward" to "Add/Subtract Days",
         "mode_reverse" to "Date Span",
-        "multi_stage_btn" to "Schedule",
+        "multi_stage_btn" to "Multi-Stage",
         "add_stage_btn" to "+ Step",
         "timeline_title" to "Timeline Overview",
-        "export_csv" to "Export .xls",
+        "export_csv" to "Export Excel (.xls)",
         "stage_add_label" to "Add",
         "stage_sub_label" to "Sub",
         "reverse_end_date_title" to "End Date",
@@ -707,6 +707,26 @@ object LanguageUtils {
 
     fun getLocalizedHolidayName(rawName: String, language: AppLanguage): String {
         val effective = language.getEffectiveLanguage()
+
+        // 1. 动态支持 "XXX 机型 发布" 本地化更变
+        if (rawName.contains("发布") || rawName.contains("發布") || rawName.contains("Released") || rawName.contains("発売日") || rawName.contains("출시")) {
+            val devName = rawName
+                .replace("发布", "").replace("發布", "").replace("Released", "")
+                .replace("発売日", "").replace("출시", "").trim()
+            return getDeviceReleaseTitle(devName, language)
+        }
+
+        // 2. 动态支持 "下一个星期六" 本地化更变
+        if (rawName.contains("下一个星期六") || rawName.contains("下一個星期六") || rawName.contains("Next Saturday") || rawName.contains("次の土曜日") || rawName.contains("다음 토요일")) {
+            return when (effective) {
+                AppLanguage.ENGLISH -> "Next Saturday"
+                AppLanguage.JAPANESE -> "次の土曜日"
+                AppLanguage.KOREAN -> "다음 토요일"
+                AppLanguage.TRADITIONAL_CHINESE -> "下一個星期六"
+                else -> "下一个星期六"
+            }
+        }
+
         if (effective == AppLanguage.SIMPLIFIED_CHINESE || effective == AppLanguage.TRADITIONAL_CHINESE) {
             return rawName
         }
@@ -855,6 +875,33 @@ object LanguageUtils {
             return rawTag
         }
         return rawTag
+    }
+
+    fun getLocalizedLunarMonthName(month: Int, language: AppLanguage): String {
+        val m = month.coerceIn(1, 12)
+        return when (language.getEffectiveLanguage()) {
+            AppLanguage.SIMPLIFIED_CHINESE -> {
+                val names = listOf("正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "腊")
+                "${names[m - 1]}月"
+            }
+            AppLanguage.TRADITIONAL_CHINESE -> {
+                val names = listOf("正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "臘")
+                "${names[m - 1]}月"
+            }
+            AppLanguage.JAPANESE -> "${m}月"
+            AppLanguage.KOREAN -> "${m}월"
+            else -> "Month $m"
+        }
+    }
+
+    fun getDeviceReleaseTitle(deviceName: String, language: AppLanguage): String {
+        return when (language.getEffectiveLanguage()) {
+            AppLanguage.ENGLISH -> "$deviceName Released"
+            AppLanguage.JAPANESE -> "$deviceName 発売日"
+            AppLanguage.KOREAN -> "$deviceName 출시"
+            AppLanguage.TRADITIONAL_CHINESE -> "$deviceName 發布"
+            else -> "$deviceName 发布"
+        }
     }
 
     fun getTimeUnitLabel(unit: String, language: AppLanguage): String {
