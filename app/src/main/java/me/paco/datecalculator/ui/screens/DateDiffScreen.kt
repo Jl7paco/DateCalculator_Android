@@ -1423,14 +1423,17 @@ fun DateDiffScreen(
         }
     )
 
+    LaunchedEffect(showWatermarkCamera) {
+        viewModel.setWatermarkCameraVisible(showWatermarkCamera)
+    }
+
     if (showWatermarkCamera) {
         val currentCity = uiState.currentCityName
         val localizedCity = LanguageUtils.getLocalizedCityName(currentCity, lang)
         val resolvedLandmark = if (checkInTitleInput.isNotBlank()) {
             checkInTitleInput
         } else {
-            LocationUtils.getCurrentLocationWithDistrict(context).districtName
-                .substringAfter("·").trim().ifBlank { "车公庙" }
+            currentCity.substringAfter("·").trim().ifBlank { "车公庙" }
         }
 
         WatermarkCameraScreen(

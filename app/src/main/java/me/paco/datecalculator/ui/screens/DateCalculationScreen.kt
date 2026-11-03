@@ -1,13 +1,18 @@
 package me.paco.datecalculator.ui.screens
 
+import android.util.Log
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +36,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import me.paco.datecalculator.ui.theme.LocalDarkTheme
+import me.paco.datecalculator.util.HapticUtils
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.History
-import me.paco.datecalculator.ui.theme.LocalDarkTheme
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Settings
@@ -47,9 +52,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +67,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -669,6 +684,9 @@ private fun DateCalcMultiStageSection(
     val cardShape22 = RoundedCornerShape(22.dp)
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val view = LocalView.current
+    val density = LocalDensity.current
 
     val stageDaysFocusRequesters = remember(uiState.stages.size) {
         List(uiState.stages.size) { FocusRequester() }
@@ -740,28 +758,133 @@ private fun DateCalcMultiStageSection(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // 多阶段列表
-            uiState.stages.forEachIndexed { index, stage ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "Reorder",
-                        tint = NeumorphicAccent,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .padding(end = 6.dp)
-                            .clickable {
-                                if (uiState.stages.size > 1) {
-                                    val nextIndex = (index + 1) % uiState.stages.size
-                                    viewModel.reorderCalculationStages(index, nextIndex)
-                                }
+            // 多阶段列表 (纯 GPU 平移层渲染，手势过程中 0 次 List 篡改与 0 次 JIT 编排，拖拽结束统一提交，120Hz 极致丝滑)
+            var draggedStageId by remember { mutableStateOf<Long?>(null) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+            // 彻底解决闭包旧 List 缓存引发错乱的原子状态：
+            val currentStagesList by rememberUpdatedState(uiState.stages)
+
+            val activeDraggedIndex = if (draggedStageId != null) {
+                currentStagesList.indexOfFirst { it.id == draggedStageId }
+            } else -1
+
+            val itemHeightPx = with(density) { 56.dp.toPx() }
+
+            fun computeTargetIndex(offsetY: Float): Int {
+                if (draggedStageId == null) return -1
+                val liveIndex = currentStagesList.indexOfFirst { it.id == draggedStageId }
+                if (liveIndex == -1) return -1
+                // 严密 50% 对称行高数学归位：槽位绝对精准居中于每一行物理卡片中心点
+                val slots = kotlin.math.round(offsetY / itemHeightPx).toInt()
+                return (liveIndex + slots).coerceIn(0, currentStagesList.lastIndex)
+            }
+
+            val activeTargetIndex = computeTargetIndex(dragOffsetY)
+
+            currentStagesList.forEachIndexed { index, stage ->
+                key(stage.id) {
+                    val isBeingDragged = (draggedStageId == stage.id)
+
+                    // 100% 严密 GPU 轴线偏移推导：
+                    // 1. 被拖拽卡片 100% 绝对 1:1 紧贴手指位移 (translationY = dragOffsetY)，0 延迟、0 夸张回弹
+                    // 2. 被波及邻近卡片根据 targetIndex 自动向相反方向移动 1 个卡片高度进行跟手让位 (StiffnessHigh 极速敏捷避让)
+                    val siblingTargetOffset = when {
+                        isBeingDragged -> 0f
+                        activeDraggedIndex != -1 && activeTargetIndex != -1 -> {
+                            val liveDraggedIdx = currentStagesList.indexOfFirst { it.id == draggedStageId }
+                            when {
+                                index > liveDraggedIdx && index <= activeTargetIndex -> -itemHeightPx
+                                index < liveDraggedIdx && index >= activeTargetIndex -> itemHeightPx
+                                else -> 0f
                             }
+                        }
+                        else -> 0f
+                    }
+
+                    val zIdx = if (isBeingDragged) 10f else 1f
+                    
+                    // 利用 DampingRatioNoBouncy 无反弹高刚度弹簧，使卡片调换与松手落座无缝平滑吸附，100% 消除夸张弹起过冲
+                    val animatedSiblingOffsetY by animateFloatAsState(
+                        targetValue = siblingTargetOffset,
+                        animationSpec = spring(
+                            stiffness = Spring.StiffnessHigh,
+                            dampingRatio = Spring.DampingRatioNoBouncy
+                        ),
+                        label = "SiblingCardReorder"
                     )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(zIdx)
+                            .graphicsLayer {
+                                translationY = if (isBeingDragged) dragOffsetY else animatedSiblingOffsetY
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 三条杠拖拽手势句柄：扩大触摸响应热区 (40.dp)，防止滑动中途误触脱手 onDragCancel
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .pointerInput(stage.id, currentStagesList) {
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        draggedStageId = stage.id
+                                        dragOffsetY = 0f
+                                        val idx = currentStagesList.indexOfFirst { it.id == stage.id }
+                                        Log.d("DragReorder", "onDragStart: stageId=${stage.id}, initialIdx=$idx, totalStages=${currentStagesList.size}, IDs=${currentStagesList.map { it.id }}")
+                                        HapticUtils.performCrispClick(context, view)
+                                    },
+                                    onDragEnd = {
+                                        val liveFromIdx = currentStagesList.indexOfFirst { it.id == stage.id }
+                                        val curToIdx = computeTargetIndex(dragOffsetY)
+                                        Log.d("DragReorder", "onDragEnd: stageId=${stage.id}, liveFromIdx=$liveFromIdx, curToIdx=$curToIdx, dragOffsetY=$dragOffsetY")
+                                        if (liveFromIdx != -1 && curToIdx != -1 && liveFromIdx != curToIdx) {
+                                            viewModel.reorderCalculationStages(liveFromIdx, curToIdx)
+                                            HapticUtils.performCrispClick(context, view)
+                                        }
+                                        draggedStageId = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragCancel = {
+                                        val liveFromIdx = currentStagesList.indexOfFirst { it.id == stage.id }
+                                        val curToIdx = computeTargetIndex(dragOffsetY)
+                                        Log.d("DragReorder", "onDragCancel: stageId=${stage.id}, liveFromIdx=$liveFromIdx, curToIdx=$curToIdx, dragOffsetY=$dragOffsetY")
+                                        if (liveFromIdx != -1 && curToIdx != -1 && liveFromIdx != curToIdx) {
+                                            viewModel.reorderCalculationStages(liveFromIdx, curToIdx)
+                                            HapticUtils.performCrispClick(context, view)
+                                        }
+                                        draggedStageId = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val liveFromIdx = currentStagesList.indexOfFirst { it.id == stage.id }
+                                        if (liveFromIdx != -1) {
+                                            val minAllowedOffset = -liveFromIdx * itemHeightPx - (itemHeightPx * 0.4f)
+                                            val maxAllowedOffset = (currentStagesList.lastIndex - liveFromIdx) * itemHeightPx + (itemHeightPx * 0.4f)
+                                            val oldTarget = computeTargetIndex(dragOffsetY)
+                                            dragOffsetY = (dragOffsetY + dragAmount).coerceIn(minAllowedOffset, maxAllowedOffset)
+                                            val newTarget = computeTargetIndex(dragOffsetY)
+                                            if (newTarget != oldTarget && newTarget != -1) {
+                                                Log.d("DragReorder", "onVerticalDrag target changed: stageId=${stage.id}, liveFromIdx=$liveFromIdx, oldTarget=$oldTarget -> newTarget=$newTarget, dragOffsetY=$dragOffsetY")
+                                                HapticUtils.performCrispClick(context, view)
+                                            }
+                                        }
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Reorder",
+                            tint = if (isBeingDragged) Color(0xFF3B82F6) else NeumorphicAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
 
                     Box(
                         modifier = Modifier
@@ -966,6 +1089,7 @@ private fun DateCalcMultiStageSection(
                     )
                 }
             }
+        }
 
             Spacer(modifier = Modifier.height(10.dp))
 

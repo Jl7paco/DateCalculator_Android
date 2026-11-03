@@ -152,7 +152,8 @@ data class DateCalculatorUiState(
     val homeConfig: HomeConfig = HomeConfig(),
     val selectedBirthDate: LocalDate = LocalDate.of(2000, 1, 1),
     val currentCityName: String = "深圳市 · 南山区",
-    val liveWeatherData: RealTimeWeatherData? = null
+    val liveWeatherData: RealTimeWeatherData? = null,
+    val showWatermarkCamera: Boolean = false
 )
 
 class DateCalculatorViewModel : ViewModel() {
@@ -258,6 +259,10 @@ class DateCalculatorViewModel : ViewModel() {
             PreferenceUtils.saveCustomEvents(context, updatedCustomEvents)
             PreferenceUtils.savePinnedPresetHolidays(context, updatedPinnedSet)
         }
+    }
+
+    fun setWatermarkCameraVisible(visible: Boolean) {
+        _uiState.value = _uiState.value.copy(showWatermarkCamera = visible)
     }
 
     fun togglePinAnniversary(itemId: Long, context: Context) {
@@ -513,12 +518,18 @@ class DateCalculatorViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(stages = updated)
     }
 
+    fun updateAllStages(newStages: List<CalculationStage>) {
+        _uiState.value = _uiState.value.copy(stages = newStages)
+    }
+
     fun reorderCalculationStages(fromIndex: Int, toIndex: Int) {
         val currentStages = _uiState.value.stages.toMutableList()
+        Log.d("DragReorder", "ViewModel.reorderCalculationStages: fromIndex=$fromIndex -> toIndex=$toIndex, beforeIDs=${currentStages.map { it.id }}")
         if (fromIndex in currentStages.indices && toIndex in currentStages.indices) {
             val item = currentStages.removeAt(fromIndex)
             currentStages.add(toIndex, item)
             _uiState.value = _uiState.value.copy(stages = currentStages)
+            Log.d("DragReorder", "ViewModel.reorderCalculationStages DONE: afterIDs=${currentStages.map { it.id }}")
         }
     }
 

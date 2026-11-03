@@ -257,57 +257,56 @@ fun WatermarkCameraScreen(
     val videoCapture = remember { VideoCapture.withOutput(recorder) }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
 
-    LaunchedEffect(lensFacing, cameraMode, flashEnabled) {
+    // 极速相机管线绑定 (仅在切换镜头 lensFacing 或 拍摄模式 cameraMode 时重发，闪光灯切换 0ms 闪电生效，不解绑管线)
+    LaunchedEffect(lensFacing, cameraMode) {
         currentZoom = 1.0f
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-        cameraProviderFuture.addListener({
+        withContext(Dispatchers.IO) {
             try {
+                val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                 val cameraProvider = cameraProviderFuture.get()
-                val preview = Preview.Builder()
-                    .setTargetAspectRatio(AspectRatio.RATIO_4_3)
-                    .build()
-                    .also {
-                        it.setSurfaceProvider(previewView.surfaceProvider)
+
+                withContext(Dispatchers.Main) {
+                    val preview = Preview.Builder()
+                        .setTargetAspectRatio(AspectRatio.RATIO_4_3)
+                        .build()
+                        .also {
+                            it.setSurfaceProvider(previewView.surfaceProvider)
+                        }
+
+                    val cameraSelector = CameraSelector.Builder()
+                        .requireLensFacing(lensFacing)
+                        .build()
+
+                    cameraProvider.unbindAll()
+
+                    val camera = if (cameraMode == CameraMode.PHOTO) {
+                        imageCapture.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+                        cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            cameraSelector,
+                            preview,
+                            imageCapture
+                        )
+                    } else {
+                        cameraProvider.bindToLifecycle(
+                            lifecycleOwner,
+                            cameraSelector,
+                            preview,
+                            videoCapture
+                        )
                     }
 
-                imageCapture.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-
-                val cameraSelector = CameraSelector.Builder()
-                    .requireLensFacing(lensFacing)
-                    .build()
-
-                cameraProvider.unbindAll()
-
-                val camera = if (cameraMode == CameraMode.PHOTO) {
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        cameraSelector,
-                        preview,
-                        imageCapture
-                    )
-                } else {
-                    cameraProvider.bindToLifecycle(
-                        lifecycleOwner,
-                        cameraSelector,
-                        preview,
-                        videoCapture
-                    )
-                }
-
-                boundCamera = camera
-                camera.cameraControl.setZoomRatio(1.0f)
-
-                camera.cameraInfo.zoomState.observe(lifecycleOwner) { state ->
-                    if (state != null) {
-                        minZoomRatio = if (lensFacing == CameraSelector.LENS_FACING_BACK && state.minZoomRatio >= 1.0f) 0.5f else state.minZoomRatio
-                        maxZoomRatio = if (lensFacing == CameraSelector.LENS_FACING_BACK && state.maxZoomRatio < 5.0f) 10.0f else state.maxZoomRatio
-                        currentZoom = state.zoomRatio
+                    boundCamera = camera
+                    val currentState = camera.cameraInfo.zoomState.value
+                    if (currentState != null) {
+                        minZoomRatio = if (lensFacing == CameraSelector.LENS_FACING_BACK && currentState.minZoomRatio >= 1.0f) 0.5f else currentState.minZoomRatio
+                        maxZoomRatio = if (lensFacing == CameraSelector.LENS_FACING_BACK && currentState.maxZoomRatio < 5.0f) 10.0f else currentState.maxZoomRatio
                     }
                 }
             } catch (e: Exception) {
                 Log.e("WatermarkCamera", "Camera binding failed", e)
             }
-        }, ContextCompat.getMainExecutor(context))
+        }
     }
 
     DisposableEffect(Unit) {
@@ -328,14 +327,7 @@ fun WatermarkCameraScreen(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             // 1. 严格 3:4 摄像头取景框容器 (垂直居中于全屏)
             // 需求 1: 取景框与水印整体向上平移 20dp (padding bottom = 80.dp)，避开底部快门按键
             Box(
@@ -554,14 +546,18 @@ fun WatermarkCameraScreen(
                         horizontalArrangement = Arrangement.SpaceAround,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Flash Button
+                        // Flash Button (0ms 闪电切换，不触发表重绑管线)
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
                                 .neumorphicExtruded(shape = CircleShape, elevation = 3.dp)
                                 .background(NeumorphicBg, shape = CircleShape)
                                 .clip(CircleShape)
-                                .clickable { flashEnabled = !flashEnabled },
+                                .clickable {
+                                    flashEnabled = !flashEnabled
+                                    imageCapture.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+                                    boundCamera?.cameraControl?.enableTorch(flashEnabled)
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -891,5 +887,4 @@ fun WatermarkCameraScreen(
                 }
             }
         }
-    }
 }
