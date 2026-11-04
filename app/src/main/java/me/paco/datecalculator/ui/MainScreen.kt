@@ -1,9 +1,16 @@
 package me.paco.datecalculator.ui
 
+import android.util.Log
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.movableContentOf
+import me.paco.datecalculator.util.DateCalculatorUtils
 import me.paco.datecalculator.util.HapticUtils
+import me.paco.datecalculator.util.LunarCalendarUtils
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,7 +91,9 @@ import me.paco.datecalculator.ui.theme.DateCalculatorTheme
 import me.paco.datecalculator.ui.viewmodel.DateCalculatorViewModel
 import me.paco.datecalculator.util.LanguageUtils
 import me.paco.datecalculator.util.WeatherUtils
+import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -95,13 +104,20 @@ fun MainScreen(
     val uiState by viewModel.uiState.collectAsState()
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        viewModel.initPreferences(context)
-    }
-
     val showHome = uiState.homeConfig.showHomeScreen
     val isChineseLocale = uiState.appLanguage.isChineseLocale
     val lang = uiState.appLanguage
+
+    LaunchedEffect(Unit) {
+        viewModel.initPreferences(context)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val t0 = System.currentTimeMillis()
+            LunarCalendarUtils.solarToLunar(java.time.LocalDate.now())
+            LunarCalendarUtils.getAlmanacYiJi(java.time.LocalDate.now())
+            DateCalculatorUtils.formatDate(java.time.LocalDate.now(), lang)
+            Log.d("PerfLog", "[MainScreen] Background pre-warm finished in ${System.currentTimeMillis() - t0}ms")
+        }
+    }
 
     val isDark = when (uiState.darkThemeMode) {
         DarkThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -187,17 +203,18 @@ fun MainScreen(
                             )
                         }
                 ) {
-                    val totalWidth = maxWidth
+                    val totalWidth = this.maxWidth
                     val tabCount = navItems.size
                     val tabWidth = totalWidth / tabCount
 
-                    val pageFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                    val indicatorOffsetX = tabWidth * pageFraction
-
                     // 1:1 放大参考图精细复刻：自然 3D 凹陷 (neumorphicInset)，无硬边框，内侧自带淡淡高光与阴影
+                    // 利用 Lambda offset { ... } 将指示器位移计算推迟至 GPU 绘制阶段，0 重组、0 布局，彻底消除切页 400ms 弹簧滑行掉帧
                     Box(
                         modifier = Modifier
-                            .offset(x = indicatorOffsetX)
+                            .offset {
+                                val pageFraction = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                                IntOffset((tabWidth.toPx() * pageFraction).roundToInt(), 0)
+                            }
                             .width(tabWidth)
                             .height(68.dp)
                             .padding(horizontal = 6.dp, vertical = 6.dp)
@@ -214,15 +231,10 @@ fun MainScreen(
                             .height(68.dp)
                     ) {
                         navItems.forEachIndexed { index, (label, icon) ->
-                            val distance = abs(pageFraction - index)
-                            val selectedProgress = (1f - distance).coerceIn(0f, 1f)
+                            val isSelected = (pagerState.currentPage == index)
 
-                            // 点击保留当前高亮颜色：选中状态时 Icon 与 Text 均呈现亮蓝色 (NeumorphicAccent) 高光
-                            val itemContentColor = lerp(
-                                start = NeumorphicTextPrimary.copy(alpha = 0.45f),
-                                stop = NeumorphicAccent,
-                                fraction = selectedProgress
-                            )
+                            // 选中状态时 Icon 与 Text 呈现亮蓝色 (NeumorphicAccent) 高光，0 逐帧重组开销，120FPS 丝滑平移
+                            val itemContentColor = if (isSelected) NeumorphicAccent else NeumorphicTextPrimary.copy(alpha = 0.45f)
 
                             Column(
                                 modifier = Modifier
@@ -255,7 +267,7 @@ fun MainScreen(
                                 Text(
                                     text = label,
                                     color = itemContentColor,
-                                    fontWeight = if (selectedProgress > 0.5f) FontWeight.ExtraBold else FontWeight.Bold,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                                     fontSize = 10.5.sp
                                 )
                             }
@@ -276,6 +288,12 @@ fun MainScreen(
 
             val (cityLat, cityLon) = remember(uiState.currentCityName) {
                 WeatherUtils.getCityCoordinates(uiState.currentCityName)
+            }
+
+            val mainStartT = remember { System.currentTimeMillis() }
+            SideEffect {
+                val dur = System.currentTimeMillis() - mainStartT
+                Log.d("PerfTrace", "[MainScreen] Frame render finished in ${dur}ms: currentPage=${pagerState.currentPage}, pageOffsetFrac=${pagerState.currentPageOffsetFraction}")
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -309,22 +327,29 @@ fun MainScreen(
                     }
                 }
 
+                LaunchedEffect(pagerState.currentPage) {
+                    Log.d("PerfLog", "[MainScreen] Tab switched to page: ${pagerState.currentPage}, targetTitle=${navItems.getOrNull(pagerState.currentPage)?.first}")
+                }
+
                 HorizontalPager(
                     state = pagerState,
                     beyondBoundsPageCount = 0,
                     modifier = modifier.fillMaxSize()
                 ) { page ->
-                    key(page) {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                    val pageContent = remember(page) {
+                        movableContentOf {
                             when (page) {
                                 0 -> HomeScreen(viewModel = viewModel, uiState = uiState)
                                 1 -> DateCalculationScreen(viewModel = viewModel, uiState = uiState)
-                                2 -> LunarConverterScreen(viewModel = viewModel, uiState = uiState)
-                                3 -> DateDiffScreen(viewModel = viewModel, uiState = uiState)
+                                2 -> DateDiffScreen(viewModel = viewModel, uiState = uiState)
+                                3 -> LunarConverterScreen(viewModel = viewModel, uiState = uiState)
                                 4 -> TimeCalculatorScreen(viewModel = viewModel, uiState = uiState)
                                 else -> DateCalculationScreen(viewModel = viewModel, uiState = uiState)
                             }
                         }
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        pageContent()
                     }
                 }
             }

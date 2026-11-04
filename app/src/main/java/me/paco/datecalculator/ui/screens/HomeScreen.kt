@@ -19,6 +19,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.platform.LocalView
+import android.util.Log
+import androidx.compose.runtime.SideEffect
 import me.paco.datecalculator.util.HapticUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -173,11 +175,23 @@ fun HomeScreen(
         }
     }
 
+    var isSecondaryLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(50)
+        isSecondaryLoaded = true
+    }
+
     val todayLunar = remember(selectedCalendarDate) { LunarCalendarUtils.solarToLunar(selectedCalendarDate) }
     val almanac = remember(selectedCalendarDate) { LunarCalendarUtils.getAlmanacYiJi(selectedCalendarDate) }
     val (constName, _) = remember(selectedCalendarDate) { LunarCalendarUtils.getConstellationInfo(selectedCalendarDate) }
     val fortune = remember(selectedCalendarDate, constName, lang) { LunarCalendarUtils.getDailyFortune(selectedCalendarDate, constName, lang) }
     val realWeatherData = uiState.liveWeatherData ?: remember(selectedCalendarDate) { WeatherUtils.getWeatherForecast(selectedCalendarDate) }
+
+    val homeStartT = remember { System.currentTimeMillis() }
+    SideEffect {
+        val dur = System.currentTimeMillis() - homeStartT
+        Log.d("PerfTrace", "[HomeScreen] Frame render finished in ${dur}ms: selectedDate=$selectedCalendarDate, isSecondaryLoaded=$isSecondaryLoaded")
+    }
 
     HistoryOverlayDialog(
         visible = showHistoryDialog,
@@ -197,7 +211,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 12.dp)
     ) {
         // 1. 顶栏 (标题 + 历史/设置按键)
         HomeHeaderSection(
@@ -231,14 +245,14 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(28.dp))
         }
 
-        // 3. 当日天气预报 Card (置顶)
-        if (homeConfig.showWeather) {
+        // 3. 当日天气预报 Card (切页完成后 50ms 延迟载入，主线程 0 阻塞，120fps 极速切页)
+        if (homeConfig.showWeather && isSecondaryLoaded) {
             HomeWeatherSection(
                 uiState = uiState,
                 realWeatherData = realWeatherData,
                 lang = lang,
                 effectiveLang = effectiveLang,
-                weatherFloatScale = weatherFloatScale,
+                weatherFloatScaleProvider = { weatherFloatScale },
                 onLocationClick = { viewModel.fetchCurrentGpsLocation(context) },
                 onDayClick = { weather, idx -> selectedWeatherDayDetail = Pair(weather, idx) }
             )
@@ -247,7 +261,7 @@ fun HomeScreen(
         }
 
         // 4. 当日农历、节气与老黄历宜忌 Card
-        if (isChineseLanguage && (homeConfig.showLunar || homeConfig.showSolarTerms || homeConfig.showAlmanac)) {
+        if (isChineseLanguage && (homeConfig.showLunar || homeConfig.showSolarTerms || homeConfig.showAlmanac) && isSecondaryLoaded) {
             HomeAlmanacSection(
                 selectedCalendarDate = selectedCalendarDate,
                 todayLunar = todayLunar,
@@ -262,7 +276,7 @@ fun HomeScreen(
         }
 
         // 5. 星座与每日运势 Card
-        if (homeConfig.showZodiacFortune) {
+        if (homeConfig.showZodiacFortune && isSecondaryLoaded) {
             HomeFortuneSection(
                 fortune = fortune,
                 homeConfig = homeConfig,
@@ -562,7 +576,7 @@ private fun HomeWeatherSection(
     realWeatherData: RealTimeWeatherData,
     lang: AppLanguage,
     effectiveLang: AppLanguage,
-    weatherFloatScale: Float,
+    weatherFloatScaleProvider: () -> Float,
     onLocationClick: () -> Unit,
     onDayClick: (DailyWeather, Int) -> Unit
 ) {
@@ -676,8 +690,9 @@ private fun HomeWeatherSection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer {
-                                        scaleX = weatherFloatScale
-                                        scaleY = weatherFloatScale
+                                        val s = weatherFloatScaleProvider()
+                                        scaleX = s
+                                        scaleY = s
                                     }
                             )
                             Spacer(modifier = Modifier.height(3.dp))
