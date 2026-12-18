@@ -1,0 +1,40 @@
+name: Publish historical Android releases
+on:
+  push:
+    branches: [release-history-preview]
+    paths: [.github/workflows/publish-history.yml]
+permissions:
+  contents: write
+concurrency: datecalculator-history
+jobs:
+  publish:
+    if: github.repository == 'Jl7paco/DateCalculator_Android' && github.event.head_commit.message == 'Publish verified DateCalculator history'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create release snapshots and attach verified APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release-history.mjs --publish
+      - name: Check published releases and attachments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/releases?per_page=100 > "$RUNNER_TEMP/releases.json"
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const releases=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/releases.json'))
+          const rows=fs.readFileSync('tools/release-history.mjs','utf8').split('\n').filter(line=>/^\d+\.\d+.*?\|/.test(line))
+          if(rows.length!==22) throw Error('Invalid version count')
+          for(const row of rows){
+            const [version,,,,hash]=row.split('|')
+            const release=releases.find(r=>r.tag_name==='v'+version && !r.draft)
+            if(!release)throw Error('Missing release '+version)
+            if(hash!=='-' && !release.assets.some(a=>a.name==='DateCalculator-v'+version+'.apk' && a.state==='uploaded' && a.digest==='sha256:'+hash)) throw Error('Invalid APK '+version)
+            console.log(release.html_url,release.assets.length)
+          }
+          JS
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = v1.0.0.3
