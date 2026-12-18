@@ -1,0 +1,17 @@
+name: Verify Android release history
+on:
+  push:
+    branches: [release-history-preview]
+    paths: [tools/release-history.mjs, .github/workflows/verify-release-history.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node tools/release-history.mjs
